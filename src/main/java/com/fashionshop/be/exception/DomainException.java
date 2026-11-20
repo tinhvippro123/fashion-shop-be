@@ -7,16 +7,11 @@ import lombok.Getter;
  * Tuyệt đối KHÔNG phụ thuộc vào thư viện Spring Web ở tầng này (không chứa HttpStatus).
  */
 @Getter
-public class DomainException extends RuntimeException {
+public abstract class DomainException extends RuntimeException {
     private final ErrorCode errorCode;
 
-    public DomainException(ErrorCode errorCode) {
+    protected DomainException(ErrorCode errorCode) {
         super(errorCode.getMessage());
-        this.errorCode = errorCode;
-    }
-
-    public DomainException(ErrorCode errorCode, String message) {
-        super(message);
         this.errorCode = errorCode;
     }
 }

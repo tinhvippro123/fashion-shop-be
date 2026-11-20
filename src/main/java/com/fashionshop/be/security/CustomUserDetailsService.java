@@ -2,6 +2,7 @@ package com.fashionshop.be.security;
 
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.enums.UserStatus;
+import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.LockedException;
@@ -22,10 +23,10 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy người dùng với email: " + email));
+                .orElseThrow(() -> new UsernameNotFoundException(ErrorCode.USER_NOT_FOUND.getMessage()));
 
         if (user.getStatus() == UserStatus.BANNED) {
-            throw new LockedException("Tài khoản đã bị khóa");
+            throw new LockedException(ErrorCode.ACCOUNT_LOCKED.getMessage());
         }
 
         return new org.springframework.security.core.userdetails.User(

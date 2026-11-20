@@ -8,7 +8,11 @@ import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.dto.AuthDtos;
 import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.DomainException;
 import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
+import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.security.JwtTokenProvider;
@@ -163,10 +167,10 @@ public class AuthService {
     public AuthDtos.SendOtpResponse sendForgotPasswordOtp(AuthDtos.ForgotPasswordSendOtpRequest request) {
         String email = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         if (user.getStatus() == UserStatus.BANNED) {
-            throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+            throw new ForbiddenException(ErrorCode.ACCOUNT_LOCKED);
         }
 
         OtpEntry existing = forgotOtpStore.get(email);
@@ -196,7 +200,7 @@ public class AuthService {
     public void resetPassword(AuthDtos.ForgotPasswordResetRequest request) {
         String email = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND));
 
         String submittedOtp = request.getOtpCode() == null ? "" : request.getOtpCode().trim();
         OtpEntry otpEntry = forgotOtpStore.get(email);
@@ -220,13 +224,13 @@ public class AuthService {
     public AuthDtos.AuthResponse loginWithGoogle(AuthDtos.GoogleLoginRequest request) {
         String credential = request.getCredential();
         if (credential == null || credential.isBlank()) {
-            throw new BusinessException(ErrorCode.GOOGLE_AUTH_FAILED);
+            throw new UnauthorizedException(ErrorCode.GOOGLE_AUTH_FAILED);
         }
 
         try {
             String[] parts = credential.split("\\.");
             if (parts.length < 2) {
-                throw new BusinessException(ErrorCode.GOOGLE_AUTH_FAILED);
+                throw new UnauthorizedException(ErrorCode.GOOGLE_AUTH_FAILED);
             }
 
             String payloadJson = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
@@ -237,14 +241,14 @@ public class AuthService {
             String picture = payload.path("picture").asText(null);
 
             if (email.isBlank()) {
-                throw new BusinessException(ErrorCode.GOOGLE_EMAIL_NOT_FOUND);
+                throw new UnauthorizedException(ErrorCode.GOOGLE_EMAIL_NOT_FOUND);
             }
 
             User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 
             if (user != null) {
                 if (user.getStatus() == UserStatus.BANNED) {
-                    throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+                    throw new ForbiddenException(ErrorCode.ACCOUNT_LOCKED);
                 }
                 // Cập nhật avatar nếu trước đó chưa có
                 if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()) && picture != null) {
@@ -272,11 +276,11 @@ public class AuthService {
                     .token(token)
                     .user(toUserDto(user))
                     .build();
-        } catch (BusinessException be) {
-            throw be;
+        } catch (DomainException de) {
+            throw de;
         } catch (Exception e) {
             log.error("[LUXE GOOGLE LOGIN] Lỗi giải mã Google Token: {}", e.getMessage(), e);
-            throw new BusinessException(ErrorCode.GOOGLE_AUTH_FAILED);
+            throw new UnauthorizedException(ErrorCode.GOOGLE_AUTH_FAILED);
         }
     }
 
@@ -286,10 +290,10 @@ public class AuthService {
     public AuthDtos.AuthResponse login(AuthDtos.LoginRequest request) {
         String email = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+                .orElseThrow(() -> new UnauthorizedException(ErrorCode.INVALID_CREDENTIALS));
 
         if (user.getStatus() == UserStatus.BANNED) {
-            throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+            throw new ForbiddenException(ErrorCode.ACCOUNT_LOCKED);
         }
 
         authenticationManager.authenticate(

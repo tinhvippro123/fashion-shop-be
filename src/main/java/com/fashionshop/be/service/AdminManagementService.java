@@ -56,7 +56,7 @@ public class AdminManagementService {
         if (voucherRepository.existsByCodeIgnoreCase(code)) {
             throw new BusinessException(ErrorCode.VOUCHER_ALREADY_EXISTS);
         }
-        DiscountType type = DiscountType.valueOf(request.getDiscountType().trim().toUpperCase(Locale.ROOT));
+        DiscountType type = parseDiscountType(request.getDiscountType());
         validateVoucherPayload(type, request);
         LocalDateTime start = request.getStartDate() == null ? LocalDateTime.now() : request.getStartDate();
         LocalDateTime end = request.getEndDate() == null ? start.plusDays(30) : request.getEndDate();
@@ -95,7 +95,7 @@ public class AdminManagementService {
                 .ifPresent(existing -> {
                     throw new BusinessException(ErrorCode.VOUCHER_ALREADY_EXISTS);
                 });
-        DiscountType type = DiscountType.valueOf(request.getDiscountType().trim().toUpperCase(Locale.ROOT));
+        DiscountType type = parseDiscountType(request.getDiscountType());
         validateVoucherPayload(type, request);
 
         LocalDateTime start = request.getStartDate() != null ? request.getStartDate() : voucher.getStartDate();
@@ -129,6 +129,17 @@ public class AdminManagementService {
         }
 
         return CatalogService.toVoucherDto(voucherRepository.save(voucher));
+    }
+
+    private DiscountType parseDiscountType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        try {
+            return DiscountType.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
     }
 
     private void validateVoucherPayload(DiscountType type, OrderDtos.VoucherUpsertRequest request) {

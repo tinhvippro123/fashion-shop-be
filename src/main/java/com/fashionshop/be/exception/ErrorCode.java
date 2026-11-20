@@ -7,17 +7,14 @@ public enum ErrorCode {
 
     // --- Lỗi chung & Hệ thống ---
     INTERNAL_SERVER_ERROR("Đã xảy ra lỗi hệ thống"),
-    UNCATEGORIZED_EXCEPTION("Lỗi hệ thống không xác định"),
     INVALID_KEY("Dữ liệu yêu cầu không hợp lệ"),
     INVALID_INPUT("Dữ liệu đầu vào không hợp lệ"),
+    FILE_TOO_LARGE("Kích thước tệp tải lên vượt quá giới hạn cho phép"),
     UNAUTHENTICATED("Vui lòng đăng nhập để tiếp tục"),
     FORBIDDEN("Bạn không có quyền thực hiện hành động này"),
-    UNAUTHORIZED("Bạn không có quyền thực hiện thao tác này"),
-    RESOURCE_NOT_FOUND("Không tìm thấy dữ liệu yêu cầu"),
 
     // --- Người dùng & Tài khoản (User & Account) ---
     USER_NOT_FOUND("Người dùng không tồn tại"),
-    USER_ALREADY_EXISTS("Người dùng đã tồn tại"),
     EMAIL_ALREADY_EXISTS("Email này đã được sử dụng"),
     CURRENT_PASSWORD_INCORRECT("Mật khẩu hiện tại không chính xác"),
     INVALID_CREDENTIALS("Email hoặc mật khẩu không chính xác"),
@@ -48,6 +45,9 @@ public enum ErrorCode {
     PRODUCT_NOT_FOUND("Sản phẩm không tồn tại"),
     INVALID_PRODUCT_SLUG("Đường dẫn sản phẩm không hợp lệ"),
     PRODUCT_STOPPED_BUSINESS("Sản phẩm hiện đã ngừng kinh doanh"),
+    PRODUCT_IMAGES_REQUIRED("Sản phẩm đăng bán phải có ít nhất 1 hình ảnh. Nếu chưa có ảnh, vui lòng chọn 'Lưu nháp'."),
+    PRODUCT_VARIANTS_REQUIRED("Sản phẩm đăng bán phải có ít nhất 1 biến thể (Màu sắc / Kích cỡ). Nếu chưa thiết lập biến thể, vui lòng chọn 'Lưu nháp'."),
+    PRODUCT_COLOR_IMAGES_REQUIRED("Mỗi màu sắc của sản phẩm đăng bán phải có ít nhất 1 hình ảnh riêng. Nếu chưa đủ ảnh, vui lòng chọn 'Lưu nháp'."),
     VARIANT_NOT_FOUND("Biến thể sản phẩm không tồn tại"),
     INSUFFICIENT_STOCK("Số lượng sản phẩm trong kho không đủ"),
     INVALID_QUANTITY("Số lượng không hợp lệ"),
@@ -61,7 +61,6 @@ public enum ErrorCode {
     ORDER_PHONE_MISMATCH("Số điện thoại không khớp với mã đơn hàng"),
     ORDER_STATUS_INVALID("Trạng thái đơn hàng không hợp lệ"),
     CANNOT_CANCEL_ORDER("Chỉ có thể hủy đơn hàng khi đang ở trạng thái Chờ xử lý"),
-    ORDER_ACCESS_DENIED("Bạn không có quyền truy cập đơn hàng này"),
 
     // --- Khuyến mãi & Voucher ---
     VOUCHER_NOT_FOUND("Mã giảm giá không tồn tại"),

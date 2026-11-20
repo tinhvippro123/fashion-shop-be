@@ -9,6 +9,7 @@ import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.dto.CartDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.CartItemRepository;
 import com.fashionshop.be.repository.CartRepository;
@@ -95,7 +96,7 @@ public class CartService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND));
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
+            throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
 
         if (request.getQuantity() <= 0) {
@@ -119,7 +120,7 @@ public class CartService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND));
 
         if (!item.getCart().getId().equals(cart.getId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
+            throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
 
         cart.removeItem(item);

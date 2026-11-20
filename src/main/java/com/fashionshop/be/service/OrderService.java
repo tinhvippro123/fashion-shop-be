@@ -16,6 +16,7 @@ import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
 import com.fashionshop.be.repository.CartRepository;
@@ -186,7 +187,7 @@ public class OrderService {
         User currentUser = securityUtils.getCurrentUserOptional().orElse(null);
         if (currentUser == null) {
             if (!order.getOrderCode().equalsIgnoreCase(idOrCode.trim())) {
-                throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+                throw new UnauthorizedException(ErrorCode.UNAUTHENTICATED);
             }
             return toOrderDto(order);
         }
