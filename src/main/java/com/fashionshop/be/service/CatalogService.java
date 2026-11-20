@@ -341,6 +341,25 @@ public class CatalogService {
             Boolean onSale,
             String sort
     ) {
+        return filterPublicProducts(
+                categorySlug, keyword, color, size, minPrice, maxPrice, isNew, isBestSeller, onSale, null, sort
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.ProductResponseDto> filterPublicProducts(
+            String categorySlug,
+            String keyword,
+            String color,
+            String size,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Boolean isNew,
+            Boolean isBestSeller,
+            Boolean onSale,
+            Boolean hotDeals,
+            String sort
+    ) {
         List<Product> activeProducts = productRepository.findByIsActiveTrueOrderByCreatedAtDesc();
         Set<Long> matchingCategoryIds = resolveCategoryFilterIds(categorySlug);
         boolean filterNuNew = "hang-nu-moi-ve".equalsIgnoreCase(categorySlug);
@@ -418,6 +437,7 @@ public class CatalogService {
                 .filter(p -> isNew == null || p.isNew() == isNew)
                 .filter(p -> isBestSeller == null || p.isBestSeller() == isBestSeller)
                 .filter(p -> onSale == null || (!onSale || p.getDiscountPercent() > 0))
+                .filter(p -> !Boolean.TRUE.equals(hotDeals) || p.isBestSeller() || p.getDiscountPercent() > 0)
                 .map(p -> {
                     ProductReviewStat stat = reviewStats.get(p.getId());
                     double rating = stat != null ? stat.avgRating : 5.0;
@@ -432,6 +452,11 @@ public class CatalogService {
             filtered.sort(Comparator.comparing(CatalogDtos.ProductResponseDto::getEffectivePrice).reversed());
         } else if ("best_seller".equalsIgnoreCase(sort)) {
             filtered.sort(Comparator.comparingInt(CatalogDtos.ProductResponseDto::getSold).reversed());
+        } else if (Boolean.TRUE.equals(hotDeals) && (sort == null || sort.isBlank())) {
+            filtered.sort(Comparator
+                    .comparing(CatalogDtos.ProductResponseDto::isBestSeller).reversed()
+                    .thenComparing(Comparator.comparingInt(CatalogDtos.ProductResponseDto::getDiscountPercent).reversed())
+                    .thenComparing(Comparator.comparingInt(CatalogDtos.ProductResponseDto::getSold).reversed()));
         } else if (keyword != null && !keyword.isBlank()) {
             final String normKw = SlugUtils.normalizeSearchText(keyword);
             filtered.sort((a, b) -> {
@@ -724,12 +749,12 @@ public class CatalogService {
             boolean hasImages = (request.getImages() != null && !request.getImages().isEmpty()) ||
                     (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
             if (!hasImages) {
-                throw new IllegalArgumentException("Sản phẩm đăng bán phải có ít nhất 1 hình ảnh. Nếu chưa có ảnh, vui lòng chọn 'Lưu nháp'.");
+                throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
             }
 
             boolean hasVariants = (request.getVariants() != null && !request.getVariants().isEmpty());
             if (!hasVariants) {
-                throw new IllegalArgumentException("Sản phẩm đăng bán phải có ít nhất 1 biến thể (Màu sắc / Kích cỡ). Nếu chưa thiết lập biến thể, vui lòng chọn 'Lưu nháp'.");
+                throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
             }
         }
 
@@ -755,6 +780,9 @@ public class CatalogService {
                 .build();
 
         populateColorsAndVariants(product, request);
+        if (active) {
+            validateActiveColorsHaveImages(product);
+        }
         Product saved = productRepository.save(product);
         return toProductDto(saved, true);
     }
@@ -794,12 +822,12 @@ public class CatalogService {
                         (request.getImages() != null && !request.getImages().isEmpty()) ||
                         (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
                 if (!hasImgs) {
-                    throw new IllegalArgumentException("Sản phẩm đăng bán phải có ít nhất 1 hình ảnh. Nếu chưa có ảnh, vui lòng chọn 'Lưu nháp'.");
+                    throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
                 }
                 boolean hasVars = !product.getProductColors().isEmpty() && product.getProductColors().stream().anyMatch(pc -> !pc.getVariants().isEmpty());
                 boolean hasIncomingVars = request.getVariants() != null && !request.getVariants().isEmpty();
                 if (!hasVars && !hasIncomingVars) {
-                    throw new IllegalArgumentException("Sản phẩm đăng bán phải có ít nhất 1 biến thể (Màu sắc / Kích cỡ). Nếu chưa thiết lập biến thể, vui lòng chọn 'Lưu nháp'.");
+                    throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
                 }
             }
         }
@@ -815,6 +843,10 @@ public class CatalogService {
                     firstColor.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(ord++).build());
                 }
             }
+        }
+
+        if (product.isActive()) {
+            validateActiveColorsHaveImages(product);
         }
 
         return toProductDto(productRepository.save(product), true);
@@ -858,10 +890,30 @@ public class CatalogService {
         return null;
     }
 
+    private boolean containsColorKeyCaseInsensitive(Map<String, List<String>> colorImages, String colorName) {
+        if (colorImages == null || colorName == null) return false;
+        for (String key : colorImages.keySet()) {
+            if (key != null && key.trim().equalsIgnoreCase(colorName.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void validateActiveColorsHaveImages(Product product) {
+        boolean hasColorWithoutImages = product.getProductColors().stream()
+                .filter(ProductColor::isActive)
+                .anyMatch(pc -> pc.getImages() == null || pc.getImages().isEmpty());
+        if (hasColorWithoutImages) {
+            throw new BusinessException(ErrorCode.PRODUCT_COLOR_IMAGES_REQUIRED);
+        }
+    }
+
     private void populateColorsAndVariants(Product product, CatalogDtos.AdminProductUpsertRequest request) {
         List<String> fallbackImages = (request.getImages() == null || request.getImages().isEmpty())
                 ? List.of()
                 : request.getImages();
+        boolean usesColorGalleries = request.getColorImages() != null && !request.getColorImages().isEmpty();
 
         if (request.getVariants() == null || request.getVariants().isEmpty()) {
             Color defaultColor = getOrCreateColor("Mặc định");
@@ -905,7 +957,7 @@ public class CatalogService {
                     }
                 } else if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
                     created.addImage(ProductImage.builder().imageUrl(vReq.getImage().trim()).displayOrder(0).build());
-                } else {
+                } else if (!usesColorGalleries) {
                     int ord = 0;
                     for (String img : fallbackImages) {
                         created.addImage(ProductImage.builder().imageUrl(img).displayOrder(ord++).build());
@@ -945,6 +997,7 @@ public class CatalogService {
         List<String> fallbackImages = (request.getImages() == null || request.getImages().isEmpty())
                 ? List.of()
                 : request.getImages();
+        boolean usesColorGalleries = request.getColorImages() != null && !request.getColorImages().isEmpty();
 
         Map<String, ProductColor> existingColorsByLowerName = new LinkedHashMap<>();
         for (ProductColor pc : product.getProductColors()) {
@@ -975,7 +1028,7 @@ public class CatalogService {
                     }
                 } else if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
                     pc.addImage(ProductImage.builder().imageUrl(vReq.getImage().trim()).displayOrder(ord++).build());
-                } else {
+                } else if (!usesColorGalleries) {
                     for (String img : fallbackImages) {
                         pc.addImage(ProductImage.builder().imageUrl(img).displayOrder(ord++).build());
                     }
@@ -995,7 +1048,9 @@ public class CatalogService {
                             pc.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(ord++).build());
                         }
                     }
-                } else if (pc.getImages().isEmpty() && request.getImages() != null && !request.getImages().isEmpty()) {
+                } else if (usesColorGalleries && containsColorKeyCaseInsensitive(request.getColorImages(), colorName)) {
+                    pc.getImages().clear();
+                } else if (!usesColorGalleries && pc.getImages().isEmpty() && request.getImages() != null && !request.getImages().isEmpty()) {
                     int ord = 0;
                     for (String img : request.getImages()) {
                         if (img != null && !img.isBlank()) {

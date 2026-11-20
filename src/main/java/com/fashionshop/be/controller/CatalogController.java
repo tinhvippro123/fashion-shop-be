@@ -50,10 +50,11 @@ public class CatalogController {
             @RequestParam(required = false) Boolean isNew,
             @RequestParam(required = false) Boolean isBestSeller,
             @RequestParam(required = false) Boolean onSale,
+            @RequestParam(required = false) Boolean hotDeals,
             @RequestParam(required = false) String sort
     ) {
         return ApiResponse.ok(catalogService.filterPublicProducts(
-                categorySlug, keyword, color, size, minPrice, maxPrice, isNew, isBestSeller, onSale, sort
+                categorySlug, keyword, color, size, minPrice, maxPrice, isNew, isBestSeller, onSale, hotDeals, sort
         ));
     }
 
