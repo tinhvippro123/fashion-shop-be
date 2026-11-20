@@ -79,6 +79,8 @@ public enum ErrorCode {
     REVIEW_PURCHASE_REQUIRED("Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công"),
     REVIEW_ALREADY_EXISTS("Bạn đã đánh giá sản phẩm này rồi"),
     BANNER_NOT_FOUND("Banner không tồn tại"),
+    CONTACT_NOT_FOUND("Yêu cầu liên hệ không tồn tại"),
+    CONTACT_REPLY_EMPTY("Nội dung phản hồi không được để trống"),
     PAYMENT_INVALID("Đơn hàng không hợp lệ để tạo liên kết thanh toán"),
     VNPAY_SIGNATURE_MISSING("Thiếu chữ ký số bảo mật từ VNPay"),
     VNPAY_SIGNATURE_INVALID("Chữ ký số VNPay không hợp lệ");

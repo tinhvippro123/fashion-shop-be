@@ -1,5 +1,6 @@
 package com.fashionshop.be.service;
 
+import com.fashionshop.be.domain.entity.ContactMessage;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import jakarta.annotation.PreDestroy;
@@ -264,6 +265,157 @@ public class EmailService {
                 + "        <tr><td style='background:#fafafa;padding:20px 30px;border-top:1px solid #eeeeee;text-align:center;font-size:12px;color:#999999;'>"
                 + "          <p style='margin:0 0 4px;'>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.</p>"
                 + "          <p style='margin:0;'>© 2026 LUXE Fashion Store. Mọi quyền được bảo lưu.</p>"
+                + "        </td></tr>"
+                + "      </table>"
+                + "    </td></tr>"
+                + "  </table>"
+                + "</body></html>";
+    }
+
+    /**
+     * Gửi email xác nhận đã tiếp nhận yêu cầu liên hệ của khách hàng (bất đồng bộ).
+     */
+    public boolean sendContactConfirmationEmail(ContactMessage contact) {
+        if (contact == null || contact.getEmail() == null || contact.getEmail().isBlank()) {
+            return false;
+        }
+        String toEmail = contact.getEmail().trim();
+        log.info("[LUXE CONTACT] Đã tiếp nhận liên hệ #{} từ {} ({}) - Chủ đề: {}",
+                contact.getId(), contact.getFullName(), toEmail, contact.getSubject());
+
+        if (!isSmtpConfigured()) {
+            log.info("[LUXE EMAIL] Chưa cấu hình SMTP, bỏ qua gửi email xác nhận liên hệ tới {}", toEmail);
+            return false;
+        }
+
+        if (isInternalTestEmail(toEmail)) {
+            log.info("[LUXE EMAIL] Bỏ qua gửi SMTP thực tế cho domain test nội bộ: {}", toEmail);
+            return true;
+        }
+
+        String subject = "[LUXE Fashion] Đã tiếp nhận yêu cầu hỗ trợ: " + contact.getSubject();
+        String htmlContent = buildContactConfirmationHtml(contact);
+        sendHtmlAsync(toEmail, subject, htmlContent, "xác nhận liên hệ #" + contact.getId());
+        return true;
+    }
+
+    /**
+     * Gửi email phản hồi từ Admin tới hộp thư khách hàng (bất đồng bộ).
+     */
+    public boolean sendContactReplyEmail(ContactMessage contact) {
+        if (contact == null || contact.getEmail() == null || contact.getEmail().isBlank()) {
+            return false;
+        }
+        String toEmail = contact.getEmail().trim();
+        log.info("[LUXE CONTACT] Gửi phản hồi liên hệ #{} tới {}", contact.getId(), toEmail);
+
+        if (!isSmtpConfigured()) {
+            log.info("[LUXE EMAIL] Chưa cấu hình SMTP, bỏ qua gửi email phản hồi liên hệ tới {}", toEmail);
+            return false;
+        }
+
+        if (isInternalTestEmail(toEmail)) {
+            log.info("[LUXE EMAIL] Bỏ qua gửi SMTP thực tế cho domain test nội bộ: {}", toEmail);
+            return true;
+        }
+
+        String subject = "[LUXE Fashion] Phản hồi yêu cầu hỗ trợ: " + contact.getSubject();
+        String htmlContent = buildContactReplyHtml(contact);
+        sendHtmlAsync(toEmail, subject, htmlContent, "phản hồi liên hệ #" + contact.getId());
+        return true;
+    }
+
+    private boolean isInternalTestEmail(String email) {
+        String lower = email.toLowerCase(Locale.ROOT);
+        return lower.endsWith("@luxe.vn") || lower.endsWith("@example.com") || lower.endsWith("@test.com");
+    }
+
+    private void sendHtmlAsync(String toEmail, String subject, String htmlContent, String logLabel) {
+        CompletableFuture.runAsync(() -> {
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+                helper.setFrom(new InternetAddress(fromEmail, "LUXE Fashion"));
+                helper.setTo(toEmail);
+                helper.setSubject(subject);
+                helper.setText(htmlContent, true);
+                mailSender.send(message);
+                log.info("[LUXE EMAIL] Đã gửi email {} thành công tới: {}", logLabel, toEmail);
+            } catch (Exception e) {
+                log.error("[LUXE EMAIL] Lỗi gửi email {} tới {}: {}", logLabel, toEmail, e.getMessage());
+            }
+        }, mailExecutor);
+    }
+
+    private String escapeHtml(String input) {
+        if (input == null) return "";
+        return input
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;")
+                .replace("\n", "<br/>");
+    }
+
+    private String buildContactConfirmationHtml(ContactMessage contact) {
+        return "<!DOCTYPE html>"
+                + "<html lang='vi'><head><meta charset='UTF-8'></head>"
+                + "<body style='margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#333;'>"
+                + "  <table width='100%' cellpadding='0' cellspacing='0' style='background-color:#f4f5f7;padding:30px 15px;'>"
+                + "    <tr><td align='center'>"
+                + "      <table width='100%' cellpadding='0' cellspacing='0' style='max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e5e5e5;'>"
+                + "        <tr><td style='background:#111111;padding:24px 30px;text-align:center;'>"
+                + "          <h1 style='margin:0;font-size:22px;letter-spacing:4px;color:#ffffff;font-weight:700;'>LUXE FASHION</h1>"
+                + "        </td></tr>"
+                + "        <tr><td style='padding:32px 30px;'>"
+                + "          <h2 style='margin:0 0 14px;font-size:18px;color:#111111;'>Chúng tôi đã tiếp nhận yêu cầu của bạn</h2>"
+                + "          <p style='margin:0 0 16px;font-size:14px;line-height:22px;color:#555555;'>"
+                + "            Xin chào <strong>" + escapeHtml(contact.getFullName()) + "</strong>,<br/>"
+                + "            Cảm ơn bạn đã liên hệ với LUXE Fashion. Đội ngũ CSKH sẽ xem xét và phản hồi bạn qua email này trong thời gian sớm nhất."
+                + "          </p>"
+                + "          <div style='background:#fafafa;border:1px solid #e5e5e5;border-radius:6px;padding:16px;margin:18px 0;font-size:13px;line-height:21px;color:#333;'>"
+                + "            <div style='margin-bottom:6px;'><strong>Chủ đề:</strong> " + escapeHtml(contact.getSubject()) + "</div>"
+                + "            <div><strong>Nội dung bạn gửi:</strong><br/>" + escapeHtml(contact.getMessage()) + "</div>"
+                + "          </div>"
+                + "          <p style='margin:16px 0 0;font-size:13px;color:#777777;'>Nếu cần hỗ trợ khẩn cấp, vui lòng gọi hotline <strong>0123 456 789</strong>.</p>"
+                + "        </td></tr>"
+                + "        <tr><td style='background:#fafafa;padding:18px 30px;border-top:1px solid #eeeeee;text-align:center;font-size:12px;color:#999999;'>"
+                + "          © 2026 LUXE Fashion Store. Mọi quyền được bảo lưu."
+                + "        </td></tr>"
+                + "      </table>"
+                + "    </td></tr>"
+                + "  </table>"
+                + "</body></html>";
+    }
+
+    private String buildContactReplyHtml(ContactMessage contact) {
+        return "<!DOCTYPE html>"
+                + "<html lang='vi'><head><meta charset='UTF-8'></head>"
+                + "<body style='margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#333;'>"
+                + "  <table width='100%' cellpadding='0' cellspacing='0' style='background-color:#f4f5f7;padding:30px 15px;'>"
+                + "    <tr><td align='center'>"
+                + "      <table width='100%' cellpadding='0' cellspacing='0' style='max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e5e5e5;'>"
+                + "        <tr><td style='background:#111111;padding:24px 30px;text-align:center;'>"
+                + "          <h1 style='margin:0;font-size:22px;letter-spacing:4px;color:#ffffff;font-weight:700;'>LUXE FASHION</h1>"
+                + "        </td></tr>"
+                + "        <tr><td style='padding:32px 30px;'>"
+                + "          <h2 style='margin:0 0 14px;font-size:18px;color:#111111;'>Phản hồi từ đội ngũ LUXE Fashion</h2>"
+                + "          <p style='margin:0 0 16px;font-size:14px;line-height:22px;color:#555555;'>"
+                + "            Xin chào <strong>" + escapeHtml(contact.getFullName()) + "</strong>,<br/>"
+                + "            Về yêu cầu <strong>" + escapeHtml(contact.getSubject()) + "</strong> của bạn, LUXE Fashion xin phản hồi như sau:"
+                + "          </p>"
+                + "          <div style='background:#ffffff;border:1px solid #111111;border-radius:6px;padding:16px;margin:18px 0;font-size:14px;line-height:22px;color:#111111;'>"
+                +              escapeHtml(contact.getAdminReply())
+                + "          </div>"
+                + "          <div style='background:#fafafa;border:1px solid #eeeeee;border-radius:6px;padding:14px;margin:16px 0;font-size:12px;line-height:19px;color:#666666;'>"
+                + "            <div style='font-weight:600;margin-bottom:4px;'>Tin nhắn trước đó của bạn:</div>"
+                +              escapeHtml(contact.getMessage())
+                + "          </div>"
+                + "          <p style='margin:16px 0 0;font-size:13px;color:#777777;'>Trân trọng,<br/><strong>Đội ngũ Chăm sóc Khách hàng LUXE Fashion</strong></p>"
+                + "        </td></tr>"
+                + "        <tr><td style='background:#fafafa;padding:18px 30px;border-top:1px solid #eeeeee;text-align:center;font-size:12px;color:#999999;'>"
+                + "          © 2026 LUXE Fashion Store. Mọi quyền được bảo lưu."
                 + "        </td></tr>"
                 + "      </table>"
                 + "    </td></tr>"
