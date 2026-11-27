@@ -111,9 +111,8 @@ public class OrderService {
                 throw new BusinessException(ErrorCode.PRODUCT_STOPPED_BUSINESS);
             }
 
-            // GRASP Information Expert: ProductVariant calculates its own effective unit price
+            // GRASP Information Expert: ProductVariant calculates effective price; OrderItem calculates line total
             BigDecimal effectiveUnitPrice = variant.getEffectivePrice();
-            BigDecimal lineTotal = effectiveUnitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
             String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
 
             order.addItem(OrderItem.builder()
@@ -128,7 +127,6 @@ public class OrderService {
                     .quantity(itemReq.getQuantity())
                     .unitPrice(effectiveUnitPrice)
                     .costPrice(variant.getCostPrice() == null ? BigDecimal.ZERO : variant.getCostPrice())
-                    .totalPrice(lineTotal)
                     .build());
         }
 

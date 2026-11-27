@@ -2,7 +2,6 @@ package com.fashionshop.be.pattern.payment;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.enums.PaymentMethod;
-import com.fashionshop.be.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -10,7 +9,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class VnPayPaymentStrategy implements PaymentStrategy {
 
-    private final PaymentService paymentService;
+    private final VnPayUrlGenerator vnPayUrlGenerator;
 
     @Override
     public PaymentMethod getSupportedMethod() {
@@ -19,6 +18,6 @@ public class VnPayPaymentStrategy implements PaymentStrategy {
 
     @Override
     public PaymentInitResult initiatePayment(Order order, String clientIp) {
-        return PaymentInitResult.redirectTo(paymentService.createVnPayPaymentUrl(order, clientIp));
+        return PaymentInitResult.redirectTo(vnPayUrlGenerator.createVnPayPaymentUrl(order, clientIp));
     }
 }

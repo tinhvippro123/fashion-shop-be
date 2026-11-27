@@ -76,15 +76,7 @@ public class Voucher extends BaseEntity {
             Integer usedCount,
             VoucherStatus status
     ) {
-        if (discountValue != null && discountValue.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-        }
-        if (minOrderValue != null && minOrderValue.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-        }
-        if (maxDiscountAmount != null && maxDiscountAmount.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-        }
+        validateVoucherInvariants(discountType, discountValue, minOrderValue, maxDiscountAmount, startDate, endDate);
         int resolvedUsedCount = usedCount == null ? 0 : usedCount;
         if (resolvedUsedCount < 0) {
             throw new BusinessException(ErrorCode.INVALID_QUANTITY);
@@ -101,6 +93,63 @@ public class Voucher extends BaseEntity {
         this.usageLimit = usageLimit;
         this.usedCount = resolvedUsedCount;
         this.status = status != null ? status : VoucherStatus.ACTIVE;
+    }
+
+    private static void validateVoucherInvariants(
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal minOrderValue,
+            BigDecimal maxDiscountAmount,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    ) {
+        if (discountValue != null && discountValue.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (discountType == DiscountType.PERCENTAGE
+                && discountValue != null
+                && discountValue.compareTo(new BigDecimal("100")) > 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (minOrderValue != null && minOrderValue.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (maxDiscountAmount != null && maxDiscountAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new BusinessException(ErrorCode.VOUCHER_DATE_INVALID);
+        }
+    }
+
+    public void updateDetails(
+            String code,
+            String name,
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal minOrderValue,
+            BigDecimal maxDiscountAmount,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            Integer usageLimit,
+            LocalDateTime now
+    ) {
+        LocalDateTime resolvedStart = startDate != null ? startDate : this.startDate;
+        LocalDateTime resolvedEnd = endDate != null ? endDate : this.endDate;
+        validateVoucherInvariants(discountType, discountValue, minOrderValue, maxDiscountAmount, resolvedStart, resolvedEnd);
+
+        this.code = code;
+        if (name != null && !name.isBlank()) {
+            this.name = name.trim();
+        }
+        this.discountType = discountType;
+        this.discountValue = discountValue;
+        this.minOrderValue = minOrderValue != null ? minOrderValue : BigDecimal.ZERO;
+        this.maxDiscountAmount = maxDiscountAmount;
+        this.startDate = resolvedStart;
+        this.endDate = resolvedEnd;
+        this.usageLimit = usageLimit;
+        refreshLifecycleStatus(now);
     }
 
     public boolean isUsableAt(LocalDateTime now) {

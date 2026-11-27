@@ -21,7 +21,7 @@ import java.util.Optional;
 
 /**
  * Single Responsibility Service:
- * Manages customer product reviews and verified-purchase review eligibility rules.
+ * Manages both customer product reviews (verified-purchase eligibility) and admin review moderation.
  */
 @Service
 @RequiredArgsConstructor
@@ -106,5 +106,38 @@ public class ReviewService {
                 .build();
 
         return catalogMapper.toReviewDto(reviewRepository.save(review));
+    }
+
+    // ================== ADMIN REVIEW MODERATION ==================
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.ReviewDto> getAllReviews() {
+        return reviewRepository.findAllByOrderByCreatedAtDesc()
+                .stream()
+                .map(catalogMapper::toReviewDto)
+                .toList();
+    }
+
+    @Transactional
+    public CatalogDtos.ReviewDto replyReview(Long id, String reply) {
+        Review review = reviewRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
+        review.reply(reply);
+        return catalogMapper.toReviewDto(reviewRepository.save(review));
+    }
+
+    @Transactional
+    public CatalogDtos.ReviewDto toggleReviewVisibility(Long id) {
+        Review review = reviewRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
+        review.toggleVisibility();
+        return catalogMapper.toReviewDto(reviewRepository.save(review));
+    }
+
+    @Transactional
+    public void deleteReview(Long id) {
+        Review review = reviewRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
+        reviewRepository.delete(review);
     }
 }

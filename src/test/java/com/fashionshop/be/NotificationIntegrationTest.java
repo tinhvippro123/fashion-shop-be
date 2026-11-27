@@ -38,6 +38,9 @@ public class NotificationIntegrationTest {
     private NotificationService notificationService;
 
     @Autowired
+    private com.fashionshop.be.service.PaymentService paymentService;
+
+    @Autowired
     private ApplicationEventPublisher eventPublisher;
 
     @Test
@@ -88,5 +91,43 @@ public class NotificationIntegrationTest {
         // 4. Mark all as read
         notificationService.markAllAsRead(user);
         assertEquals(0, notificationService.getUnreadCount(user));
+    }
+
+    @Test
+    @Transactional
+    void onlinePaymentConfirmationShouldPublishOrderStatusChangedEventToObservers() {
+        String email = "vnpay_observer_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
+        User user = userRepository.save(User.builder()
+                .email(email)
+                .passwordHash("password123")
+                .fullName("VNPay Customer")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+
+        String orderCode = "ORD-VNP-" + System.currentTimeMillis();
+        orderRepository.save(Order.builder()
+                .orderCode(orderCode)
+                .user(user)
+                .status(OrderStatus.PENDING)
+                .paymentMethod(PaymentMethod.VNPAY)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .recipientName("VNPay Customer")
+                .recipientPhone("0987654321")
+                .recipientEmail(email)
+                .shippingAddress("123 Nguyễn Huệ, TP.HCM")
+                .subtotal(new BigDecimal("800000"))
+                .shippingFee(new BigDecimal("30000"))
+                .totalAmount(new BigDecimal("830000"))
+                .build());
+
+        assertEquals(0, notificationService.getUnreadCount(user));
+
+        // Confirming online payment transitions PENDING -> PROCESSING and must notify observers
+        paymentService.markDirectPaymentSuccess(orderCode, "NCB");
+
+        assertEquals(1, notificationService.getUnreadCount(user));
+        var recent = notificationService.getRecentNotifications(user, 5);
+        assertTrue(recent.stream().anyMatch(n -> orderCode.equals(n.getOrderCode())));
     }
 }

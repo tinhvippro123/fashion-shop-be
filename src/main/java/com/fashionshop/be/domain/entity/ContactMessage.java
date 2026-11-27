@@ -8,7 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,9 +20,7 @@ import java.time.LocalDateTime;
 @Table(name = "contact_messages")
 @Getter
 @Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ContactMessage extends BaseEntity {
 
     @Column(name = "full_name", nullable = false, length = 150)
@@ -40,16 +38,35 @@ public class ContactMessage extends BaseEntity {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    @Builder.Default
     private ContactStatus status = ContactStatus.NEW;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "admin_reply", columnDefinition = "TEXT")
     private String adminReply;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "replied_at")
     private LocalDateTime repliedAt;
+
+    @Builder
+    private ContactMessage(
+            String fullName,
+            String email,
+            String phone,
+            String subject,
+            String message,
+            ContactStatus status
+    ) {
+        this.fullName = fullName;
+        this.email = email;
+        this.phone = phone;
+        this.subject = subject;
+        this.message = message;
+        this.status = status != null ? status : ContactStatus.NEW;
+    }
 
     /**
      * OOP Encapsulation: Đóng gói quy tắc phản hồi yêu cầu liên hệ và chuyển trạng thái.

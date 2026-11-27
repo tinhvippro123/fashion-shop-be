@@ -1,24 +1,26 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "cart_items")
 @Getter
 @Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CartItem extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -29,8 +31,39 @@ public class CartItem extends BaseEntity {
     @JoinColumn(name = "variant_id", nullable = false)
     private ProductVariant variant;
 
+    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
-    @Builder.Default
     private int quantity = 1;
-}
 
+    @Builder
+    private CartItem(Cart cart, ProductVariant variant, Integer quantity) {
+        int resolvedQuantity = quantity == null ? 1 : quantity;
+        if (resolvedQuantity <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY);
+        }
+        this.cart = cart;
+        this.variant = variant;
+        this.quantity = resolvedQuantity;
+    }
+
+    public void updateQuantityCapped(int requestedQuantity, int availableStock) {
+        if (requestedQuantity <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY);
+        }
+        this.quantity = Math.min(Math.max(1, availableStock), requestedQuantity);
+    }
+
+    public void increaseQuantityCapped(int additionalQuantity, int availableStock) {
+        if (additionalQuantity <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY);
+        }
+        this.quantity = Math.min(Math.max(1, availableStock), this.quantity + additionalQuantity);
+    }
+
+    public BigDecimal getLineTotal() {
+        if (this.variant == null) {
+            return BigDecimal.ZERO;
+        }
+        return this.variant.getEffectivePrice().multiply(BigDecimal.valueOf(this.quantity));
+    }
+}

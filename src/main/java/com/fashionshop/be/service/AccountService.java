@@ -46,20 +46,13 @@ public class AccountService {
     @Transactional
     public AuthDtos.UserDto updateProfile(AuthDtos.UpdateProfileRequest request) {
         User user = securityUtils.getCurrentUserRequired();
-        user.setFullName(request.getFullName().trim());
-        if (request.getPhone() != null) {
-            user.setPhone(request.getPhone().trim());
-        }
-        if (request.getGender() != null && !request.getGender().isBlank()) {
-            user.setGender(AuthService.normalizeGender(request.getGender()));
-        }
-        if (request.getDateOfBirth() != null) {
-            AuthService.validateBirthDate(request.getDateOfBirth());
-            user.setDateOfBirth(request.getDateOfBirth());
-        }
-        if (request.getAvatarUrl() != null) {
-            user.setAvatarUrl(request.getAvatarUrl().trim());
-        }
+        user.updateProfile(
+                request.getFullName(),
+                request.getPhone(),
+                request.getGender(),
+                request.getDateOfBirth(),
+                request.getAvatarUrl()
+        );
         return AuthService.toUserDto(userRepository.save(user));
     }
 

@@ -52,6 +52,9 @@ public class Review extends BaseEntity {
             String adminReply,
             Boolean isVisible
     ) {
+        if (rating < 1 || rating > 5) {
+            throw new BusinessException(ErrorCode.REVIEW_RATING_INVALID);
+        }
         this.user = user;
         this.product = product;
         this.rating = rating;

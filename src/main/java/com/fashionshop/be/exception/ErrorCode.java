@@ -80,6 +80,7 @@ public enum ErrorCode {
     // --- Nhập kho & Đánh giá & Banner & Thanh toán ---
     STOCK_IMPORT_NOT_FOUND("Phiếu nhập kho không tồn tại"),
     REVIEW_NOT_FOUND("Đánh giá không tồn tại"),
+    REVIEW_RATING_INVALID("Số sao đánh giá phải nằm trong khoảng từ 1 đến 5"),
     REVIEW_REPLY_EMPTY("Nội dung phản hồi đánh giá không được để trống"),
     REVIEW_PURCHASE_REQUIRED("Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công"),
     REVIEW_ALREADY_EXISTS("Bạn đã đánh giá sản phẩm này rồi"),

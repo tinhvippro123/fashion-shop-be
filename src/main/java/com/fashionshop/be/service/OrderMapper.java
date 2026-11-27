@@ -3,6 +3,7 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.enums.OrderStatus;
+import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ReviewRepository;
@@ -27,11 +28,9 @@ public class OrderMapper {
     private final ReviewRepository reviewRepository;
 
     public OrderDtos.OrderResponseDto toOrderDto(Order order) {
-        String methodLabel = switch (order.getPaymentMethod()) {
-            case BANK_TRANSFER -> "Chuyển khoản";
-            case VNPAY -> "VNPay";
-            case COD -> "COD";
-        };
+        String methodLabel = order.getPaymentMethod() != null
+                ? order.getPaymentMethod().getDisplayName()
+                : PaymentMethod.COD.getDisplayName();
         String paymentLabel = switch (order.getPaymentStatus()) {
             case PAID -> "Đã thanh toán (" + methodLabel + ")";
             case REFUNDED -> "Đã hoàn tiền";

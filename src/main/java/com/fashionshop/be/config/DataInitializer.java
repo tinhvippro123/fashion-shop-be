@@ -466,6 +466,7 @@ public class DataInitializer implements CommandLineRunner {
             jdbcTemplate.update("UPDATE banners SET title = 'ĐẦM' WHERE title = 'ĐẦM & CHÂN VÁY'");
             jdbcTemplate.update("UPDATE banners SET title = 'ÁO NAM' WHERE title = 'ÁO POLO & SƠ MI NAM'");
             jdbcTemplate.update("UPDATE banners SET title = 'SẢN PHẨM SALE' WHERE title = 'ƯU ĐÃI ĐẶC BIỆT'");
+            jdbcTemplate.update("UPDATE notifications SET updated_at = COALESCE(created_at, CURRENT_TIMESTAMP) WHERE updated_at IS NULL");
         } catch (Exception e) {
             log.warn("Notice in user sanitize: {}", e.getMessage());
         }

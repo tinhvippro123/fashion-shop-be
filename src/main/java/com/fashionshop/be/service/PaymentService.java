@@ -3,15 +3,17 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.config.VnPayConfig;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.enums.OrderStatus;
-import com.fashionshop.be.domain.enums.PaymentStatus;
+import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.pattern.payment.VnPayUrlGenerator;
 import com.fashionshop.be.repository.OrderRepository;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,15 +24,20 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentService {
+public class PaymentService implements VnPayUrlGenerator {
 
     private final VnPayConfig vnPayConfig;
     private final OrderRepository orderRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Data
     @Builder
@@ -46,6 +53,7 @@ public class PaymentService {
         private String payDate;
     }
 
+    @Override
     public String createVnPayPaymentUrl(Order order, String ipAddress) {
         if (order == null || order.getTotalAmount() == null) {
             throw new BusinessException(ErrorCode.PAYMENT_INVALID);
@@ -139,7 +147,8 @@ public class PaymentService {
         if (amountStr != null) {
             try {
                 rawAmount = new BigDecimal(amountStr).divide(BigDecimal.valueOf(100));
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
 
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode)
@@ -148,8 +157,7 @@ public class PaymentService {
         boolean isSuccess = "00".equals(responseCode);
 
         if (isSuccess) {
-            order.confirmOnlinePayment();
-            orderRepository.save(order);
+            order = confirmPaymentAndPublishIfTransitioned(order);
             log.info("VNPay payment successful for order {}. Amount={}", orderCode, rawAmount);
         } else {
             log.warn("VNPay payment failed or cancelled for order {}. ResponseCode={}", orderCode, responseCode);
@@ -176,20 +184,19 @@ public class PaymentService {
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
-        order.confirmOnlinePayment();
-        orderRepository.save(order);
+        Order saved = confirmPaymentAndPublishIfTransitioned(order);
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
         String nowStr = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(formatter);
         String txnNo = "VNP" + System.currentTimeMillis();
 
-        log.info("Direct in-app payment successful for order {}. Amount={}", orderCode, order.getTotalAmount());
+        log.info("Direct in-app payment successful for order {}. Amount={}", orderCode, saved.getTotalAmount());
 
         return VnPayCallbackResult.builder()
                 .success(true)
-                .orderCode(order.getOrderCode())
-                .orderId(order.getId())
-                .amount(order.getTotalAmount())
+                .orderCode(saved.getOrderCode())
+                .orderId(saved.getId())
+                .amount(saved.getTotalAmount())
                 .bankCode(bankCode != null && !bankCode.isBlank() ? bankCode : "NCB")
                 .transactionNo(txnNo)
                 .responseCode("00")
@@ -197,5 +204,18 @@ public class PaymentService {
                 .message("Thanh toán thành công trực tiếp qua cổng VNPay trong ứng dụng LUXE")
                 .build();
     }
-}
 
+    private Order confirmPaymentAndPublishIfTransitioned(Order order) {
+        OrderStatus previousStatus = order.getStatus();
+        order.confirmOnlinePayment();
+        Order saved = orderRepository.save(order);
+        if (previousStatus != saved.getStatus()) {
+            try {
+                eventPublisher.publishEvent(new OrderStatusChangedEvent(saved, saved.getStatus()));
+            } catch (Exception ignored) {
+                // Keep online payment confirmation resilient if a downstream observer fails
+            }
+        }
+        return saved;
+    }
+}

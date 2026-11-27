@@ -2,6 +2,8 @@
 
 Backend RESTful API xây dựng bằng **Java 21 LTS**, **Spring Boot 4.0.8**, **Gradle**, **Spring Data JPA**, **Spring Security (JWT)** cho đề tài **Website Quản lý Bán Quần Áo (`LUXE Fashion`)**.
 
+> 📐 **Tài liệu Báo cáo Thiết kế OOP & Bộ Sơ đồ UML (Use Case, Class, Sequence, State):** Xem chi tiết tại [`docs/BAO_CAO_THIET_KE_OOP_VA_UML.md`](./docs/BAO_CAO_THIET_KE_OOP_VA_UML.md).
+
 ## 1. Điểm nhấn Thiết kế Hướng Đối Tượng (OOP, SOLID & Design Patterns)
 
 1. **Tính Trừu tượng (`Abstraction`) & Kế thừa (`Inheritance`):**
@@ -9,18 +11,19 @@ Backend RESTful API xây dựng bằng **Java 21 LTS**, **Spring Boot 4.0.8**, *
    - Cây ngoại lệ miền nghiệp vụ kế thừa từ `abstract class DomainException` (`BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException`) độc lập hoàn toàn với HTTP/Spring Web.
    - `DiscountStrategy` & `PaymentStrategy`: Interface trừu tượng hóa các họ thuật toán tính khuyến mãi và khởi tạo thanh toán.
 2. **Tính Đóng gói chặt chẽ (`Encapsulation` - Rich Domain Model & GRASP Information Expert):**
-   - Khóa `@NoArgsConstructor(access = PROTECTED)` theo chuẩn JPA, kiểm tra bất biến ngay trên constructor `@Builder` (chặn số lượng/giá/tiền âm) và trả về `Collections.unmodifiableList(...)` cho các danh sách `@OneToMany`.
+   - Toàn bộ **21/21 thực thể `@Entity`** đều khóa constructor công khai (`@NoArgsConstructor(access = PROTECTED)` cho JPA + `@Builder` kiểm tra bất biến chặn số lượng/giá/tiền âm) và trả về `Collections.unmodifiableList(...)` cho các danh sách `@OneToMany`.
+   - `OrderItem` & `StockImportItem`: Đóng vai trò **Immutable Snapshot** (không phơi bày bất kỳ `public setter` nào sau khi khởi tạo, chỉ gắn liên kết cha qua phương thức package-private `assignToOrder` / `assignToStockImport`).
    - `ProductVariant`: Khóa setter trên `stock` và `costPrice`; đóng gói `importStock(qty, unitCost)` (tính giá vốn bình quân gia quyền), `deductStock(qty)`, `restoreStock(qty)`, `updateCostPrice(cost)` và tự tính giá bán thực tế `getEffectivePrice()`.
    - `Order`: Đóng gói tính toán tổng tiền (`recalculateTotals`), xác nhận thanh toán trực tuyến (`confirmOnlinePayment`) và chuyển trạng thái (`transitionTo`).
-   - `Voucher`, `Review`, `ContactMessage`, `StockImport`: Tự quản lý vòng đời, kiểm tra điều kiện áp dụng (`validateApplicable`, `isUsableAt`), phản hồi (`reply`) và cộng dồn tổng chi phí (`addItem`).
+   - `Voucher`, `Review`, `User`, `ContactMessage`, `StockImport`: Tự bảo vệ bất biến nội tại (số sao `1..5`, ngày kết thúc sau ngày bắt đầu, trần giảm `% <= 100`, độ tuổi `13..100`), kiểm tra điều kiện áp dụng (`validateApplicable`, `isUsableAt`), phản hồi (`reply`) và cộng dồn tổng chi phí (`addItem`).
 3. **Tính Đa hình (`Polymorphism`), SOLID & Design Patterns (Tận dụng Idiomatic Java 21 & Spring Boot):**
    - **Strategy + Factory Pattern (Chuẩn OCP & DIP):**
      - `DiscountStrategy` (`PercentageDiscountStrategy`, `FixedAmountDiscountStrategy`) tự động đăng ký qua `List<DiscountStrategy>` trong `DiscountStrategyFactory`.
-     - `PaymentStrategy` (`CodPaymentStrategy`, `BankTransferPaymentStrategy`, `VnPayPaymentStrategy`) điều phối đa hình qua `PaymentStrategyFactory`, trả về Java `record PaymentInitResult` thay vì `null`.
-   - **State Pattern (Đa hình trên Java `enum`):** `OrderStatus` override hành vi `allowedNextStatuses()` và `applyEntryEffects(...)` ngay trên từng hằng trạng thái (`PENDING` → `PROCESSING` → `SHIPPING` → `COMPLETED` / `CANCELLED`), xóa bỏ các khối `if-else` rẽ nhánh trạng thái trong `Order`.
-   - **Observer Pattern (Spring `ApplicationEventPublisher` + `@EventListener`):** Phát sự kiện `record OrderStatusChangedEvent` khi đơn hàng đổi trạng thái để `NotificationService` (thông báo in-app) và `EmailService` (gửi email hoàn tất đơn) lắng nghe độc lập.
+     - `PaymentStrategy` (`CodPaymentStrategy`, `BankTransferPaymentStrategy`, `VnPayPaymentStrategy`) điều phối đa hình qua `PaymentStrategyFactory`, trả về Java `record PaymentInitResult` thay vì `null`; `VnPayPaymentStrategy` phụ thuộc cổng trừu tượng `VnPayUrlGenerator` (chuẩn DIP), còn `PaymentMethod` đóng gói nhãn hiển thị và cờ trả trước trực tuyến (chuẩn OCP).
+   - **State Pattern (Đa hình trên Java `enum`):** `OrderStatus` override hành vi `allowedNextStatuses()` và `applyEntryEffects(...)` ngay trên từng hằng trạng thái (`PENDING` → `PROCESSING` → `SHIPPING` → `COMPLETED` / `CANCELLED`) thông qua capability interface nội bộ `StateTransitionTarget`, khóa kín không cho phép bên ngoài lách qua `Order.transitionTo(...)`.
+   - **Observer Pattern (Spring `ApplicationEventPublisher` + `@EventListener`):** Phát sự kiện `record OrderStatusChangedEvent` cả khi Admin chuyển trạng thái (`OrderService`) lẫn khi cổng VNPay xác nhận thanh toán trực tuyến (`PaymentService`), để `NotificationService` (thông báo in-app) và `EmailService` (gửi email hoàn tất đơn) lắng nghe độc lập.
    - **Composite Pattern:** `Category` đóng gói cấu trúc cây danh mục đa cấp kèm các phép duyệt đệ quy `collectSubtreeIds()` và `belongsToRoot(slug)`.
-   - **Single Responsibility Principle (SRP):** Phân tách rõ `CatalogService`, `CategoryService`, `AttributeService`, `AdminProductService`, `ReviewService`, `VoucherQueryService`, `CatalogMapper`, `OrderService` và `OrderMapper`.
+   - **Single Responsibility Principle (SRP) & GRASP Information Expert:** Phân tách rõ `CatalogService`, `CategoryService`, `AttributeService`, `AdminProductService`, `AdminVoucherService`, `AdminCustomerService`, `ReviewService`, `VoucherQueryService`, `CatalogMapper`, `OrderService` và `OrderMapper`; các thực thể dòng chi tiết (`OrderItem`, `StockImportItem`, `CartItem`) và `CustomerTier` tự tính toán thành tiền/hạng thành viên.
 
 ## 2. Tài khoản Mẫu (Tự động khởi tạo bởi `DataInitializer`)
 

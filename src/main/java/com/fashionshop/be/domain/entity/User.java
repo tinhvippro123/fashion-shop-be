@@ -2,6 +2,8 @@ package com.fashionshop.be.domain.entity;
 
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,7 +11,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,15 +19,14 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Entity
 @Table(name = "users")
 @Getter
 @Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
     @Column(nullable = false, unique = true, length = 180)
@@ -41,7 +42,6 @@ public class User extends BaseEntity {
     private String phone;
 
     @Column(length = 20)
-    @Builder.Default
     private String gender = "FEMALE";
 
     @Column(name = "date_of_birth")
@@ -50,19 +50,113 @@ public class User extends BaseEntity {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    @Builder.Default
     private Role role = Role.CUSTOMER;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
 
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
     private List<UserAddress> addresses = new ArrayList<>();
+
+    @Builder
+    private User(
+            String email,
+            String passwordHash,
+            String fullName,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String avatarUrl,
+            Role role,
+            UserStatus status
+    ) {
+        validateBirthDate(dateOfBirth);
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.fullName = fullName;
+        this.phone = phone;
+        this.gender = normalizeGender(gender);
+        this.dateOfBirth = dateOfBirth;
+        this.avatarUrl = avatarUrl;
+        this.role = role != null ? role : Role.CUSTOMER;
+        this.status = status != null ? status : UserStatus.ACTIVE;
+        this.addresses = new ArrayList<>();
+    }
+
+    public static void validateBirthDate(LocalDate dob) {
+        if (dob == null) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate minDate = today.minusYears(100);
+        LocalDate maxDate = today.minusYears(13);
+        if (dob.isBefore(minDate) || dob.isAfter(maxDate)) {
+            throw new BusinessException(ErrorCode.INVALID_BIRTH_DATE);
+        }
+    }
+
+    public static String normalizeGender(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "FEMALE";
+        }
+        String upper = raw.trim().toUpperCase();
+        if ("NAM".equals(upper) || "MALE".equals(upper)) {
+            return "MALE";
+        }
+        if ("KHÁC".equals(upper) || "KHAC".equals(upper) || "OTHER".equals(upper)) {
+            return "OTHER";
+        }
+        return "FEMALE";
+    }
+
+    public void updateProfile(
+            String fullName,
+            String phone,
+            String gender,
+            LocalDate dateOfBirth,
+            String avatarUrl
+    ) {
+        if (fullName != null && !fullName.isBlank()) {
+            this.fullName = fullName.trim();
+        }
+        if (phone != null) {
+            this.phone = phone.trim();
+        }
+        if (gender != null && !gender.isBlank()) {
+            this.gender = normalizeGender(gender);
+        }
+        if (dateOfBirth != null) {
+            validateBirthDate(dateOfBirth);
+            this.dateOfBirth = dateOfBirth;
+        }
+        if (avatarUrl != null) {
+            this.avatarUrl = avatarUrl.trim();
+        }
+    }
+
+    public List<UserAddress> getAddresses() {
+        return Collections.unmodifiableList(this.addresses);
+    }
+
+    public void addAddress(UserAddress address) {
+        if (address != null) {
+            address.setUser(this);
+            this.addresses.add(address);
+        }
+    }
+
+    public void removeAddress(UserAddress address) {
+        if (this.addresses.remove(address)) {
+            address.setUser(null);
+        }
+    }
 
     public boolean isAdmin() {
         return this.role == Role.ADMIN;
@@ -80,4 +174,3 @@ public class User extends BaseEntity {
         this.status = UserStatus.ACTIVE;
     }
 }
-

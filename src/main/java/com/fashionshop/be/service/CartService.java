@@ -67,18 +67,18 @@ public class CartService {
         CartItem existingItem = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variant.getId())
                 .orElse(null);
 
-        int maxStock = variant.getStock();
+        int requestedQty = Math.max(1, request.getQuantity());
+        int availableStock = variant.getStock();
         if (existingItem != null) {
-            int newQty = Math.min(maxStock, existingItem.getQuantity() + request.getQuantity());
-            existingItem.setQuantity(newQty);
+            existingItem.increaseQuantityCapped(requestedQty, availableStock);
             cartItemRepository.save(existingItem);
         } else {
-            int qty = Math.min(maxStock, Math.max(1, request.getQuantity()));
             CartItem newItem = CartItem.builder()
                     .cart(cart)
                     .variant(variant)
-                    .quantity(qty)
+                    .quantity(1)
                     .build();
+            newItem.updateQuantityCapped(requestedQty, availableStock);
             cart.addItem(newItem);
             cartItemRepository.save(newItem);
         }
@@ -102,8 +102,7 @@ public class CartService {
             cart.removeItem(item);
             cartItemRepository.delete(item);
         } else {
-            int maxStock = Math.max(1, item.getVariant().getStock());
-            item.setQuantity(Math.min(maxStock, request.getQuantity()));
+            item.updateQuantityCapped(request.getQuantity(), item.getVariant().getStock());
             cartItemRepository.save(item);
         }
 
@@ -156,14 +155,15 @@ public class CartService {
 
                 int maxQty = Math.min(50, variant.getStock());
                 if (existing != null) {
-                    existing.setQuantity(Math.min(maxQty, Math.max(existing.getQuantity(), syncItem.getQuantity())));
+                    existing.updateQuantityCapped(Math.max(existing.getQuantity(), syncItem.getQuantity()), maxQty);
                     cartItemRepository.save(existing);
                 } else {
                     CartItem newItem = CartItem.builder()
                             .cart(cart)
                             .variant(variant)
-                            .quantity(Math.min(maxQty, syncItem.getQuantity()))
+                            .quantity(1)
                             .build();
+                    newItem.updateQuantityCapped(syncItem.getQuantity(), maxQty);
                     cart.addItem(newItem);
                     cartItemRepository.save(newItem);
                 }
@@ -185,8 +185,7 @@ public class CartService {
 
             BigDecimal basePrice = variant.getBaseSellingPrice();
             BigDecimal unitPrice = variant.getEffectivePrice();
-
-            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(item.getQuantity()));
+            BigDecimal lineTotal = item.getLineTotal();
             String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
 
             itemDtos.add(CartDtos.CartItemDto.builder()

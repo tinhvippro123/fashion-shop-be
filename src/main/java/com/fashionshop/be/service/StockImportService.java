@@ -63,16 +63,14 @@ public class StockImportService {
             ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
 
-            // OOP Encapsulation: ProductVariant updates its own stock & weighted-average costPrice
+            // OOP Encapsulation: ProductVariant updates stock/WAC; StockImportItem computes its own subtotal
             variant.importStock(itemReq.getQuantity(), itemReq.getUnitCost());
             productVariantRepository.save(variant);
 
-            BigDecimal subtotal = itemReq.getUnitCost().multiply(BigDecimal.valueOf(itemReq.getQuantity()));
             stockImport.addItem(StockImportItem.builder()
                     .variant(variant)
                     .quantity(itemReq.getQuantity())
                     .unitCost(itemReq.getUnitCost())
-                    .subtotal(subtotal)
                     .build());
         }
 

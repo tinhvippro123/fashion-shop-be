@@ -1,6 +1,13 @@
 package com.fashionshop.be;
 
+import com.fashionshop.be.domain.entity.Banner;
+import com.fashionshop.be.domain.entity.BaseEntity;
+import com.fashionshop.be.domain.entity.Cart;
+import com.fashionshop.be.domain.entity.CartItem;
 import com.fashionshop.be.domain.entity.Category;
+import com.fashionshop.be.domain.entity.Color;
+import com.fashionshop.be.domain.entity.ContactMessage;
+import com.fashionshop.be.domain.entity.Notification;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.entity.Product;
@@ -8,7 +15,14 @@ import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductImage;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Review;
+import com.fashionshop.be.domain.entity.Size;
+import com.fashionshop.be.domain.entity.StockImport;
+import com.fashionshop.be.domain.entity.StockImportItem;
+import com.fashionshop.be.domain.entity.User;
+import com.fashionshop.be.domain.entity.UserAddress;
 import com.fashionshop.be.domain.entity.Voucher;
+import com.fashionshop.be.domain.entity.Wishlist;
+import com.fashionshop.be.domain.enums.CustomerTier;
 import com.fashionshop.be.domain.enums.DiscountType;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentMethod;
@@ -24,11 +38,16 @@ import com.fashionshop.be.pattern.payment.BankTransferPaymentStrategy;
 import com.fashionshop.be.pattern.payment.CodPaymentStrategy;
 import com.fashionshop.be.pattern.payment.PaymentInitResult;
 import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
+import com.fashionshop.be.pattern.payment.VnPayPaymentStrategy;
 import com.fashionshop.be.service.SlugUtils;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -276,5 +295,200 @@ class OopDomainAndPatternTest {
         assertEquals("41M8939-DEN-S", SlugUtils.toSkuCode("41M8939-Đen-S"));
         assertEquals("LX-01-DO-DO-XL", SlugUtils.toSkuCode("LX-01-Đỏ đô-XL"));
         assertEquals("ASM-01-NAU-SOCOLA-M", SlugUtils.toSkuCode("ASM-01 - Nâu socola - M"));
+    }
+
+    @Test
+    void notificationMustExtendBaseEntityAndEncapsulateReadState() {
+        assertTrue(BaseEntity.class.isAssignableFrom(Notification.class),
+                "All 21 domain entities including Notification must inherit from BaseEntity");
+
+        boolean hasLeakyNotificationSetters = java.util.Arrays.stream(Notification.class.getMethods())
+                .anyMatch(m -> m.getName().equals("setRead") || m.getName().equals("setReadAt"));
+        assertFalse(hasLeakyNotificationSetters, "Notification read state must only mutate via markAsRead()");
+
+        Notification notification = Notification.builder()
+                .title("Đơn hàng mới")
+                .message("Đơn hàng đang xử lý")
+                .type("ORDER_STATUS")
+                .orderCode("ORD-01")
+                .build();
+        assertFalse(notification.isRead());
+        assertNull(notification.getReadAt());
+        notification.markAsRead();
+        assertTrue(notification.isRead());
+        assertNotNull(notification.getReadAt());
+    }
+
+    @Test
+    void userContactMessageAndOrderShouldStrictlyHideInternalStateMutators() {
+        User user = User.builder()
+                .email("member@luxe.vn")
+                .passwordHash("hashed")
+                .fullName("Thành Viên LUXE")
+                .build();
+        assertThrows(UnsupportedOperationException.class, () -> user.getAddresses().clear(),
+                "User.getAddresses() must return an unmodifiable view");
+
+        boolean hasLeakyUserSetters = java.util.Arrays.stream(User.class.getMethods())
+                .anyMatch(m -> m.getName().equals("setStatus")
+                        || m.getName().equals("setRole")
+                        || m.getName().equals("setAddresses"));
+        assertFalse(hasLeakyUserSetters, "User status, role, and addresses must not expose raw setters");
+
+        boolean hasLeakyContactSetters = java.util.Arrays.stream(ContactMessage.class.getMethods())
+                .anyMatch(m -> m.getName().equals("setStatus")
+                        || m.getName().equals("setAdminReply")
+                        || m.getName().equals("setRepliedAt"));
+        assertFalse(hasLeakyContactSetters, "ContactMessage reply state must only mutate via reply()");
+
+        boolean hasPublicOrderEntryHelpers = java.util.Arrays.stream(Order.class.getMethods())
+                .anyMatch(m -> m.getName().startsWith("apply") && m.getName().endsWith("Entry"));
+        assertFalse(hasPublicOrderEntryHelpers,
+                "Order must not expose public apply*Entry methods that bypass transitionTo()");
+    }
+
+    @Test
+    void lineItemEntitiesShouldActAsInformationExpertsAndValidateQuantities() {
+        OrderItem autoCalculatedOrderItem = OrderItem.builder()
+                .productName("Áo Sơ Mi")
+                .colorName("Trắng")
+                .sizeName("M")
+                .sku("ASM-TRG-M")
+                .quantity(3)
+                .unitPrice(new BigDecimal("450000"))
+                .build();
+        assertEquals(0, new BigDecimal("1350000").compareTo(autoCalculatedOrderItem.getTotalPrice()));
+
+        assertThrows(BusinessException.class, () -> OrderItem.builder()
+                .productName("Áo Lỗi")
+                .colorName("Đen")
+                .sizeName("S")
+                .sku("BAD-OI")
+                .quantity(0)
+                .unitPrice(new BigDecimal("450000"))
+                .build());
+
+        StockImportItem autoCalculatedImportItem = StockImportItem.builder()
+                .quantity(5)
+                .unitCost(new BigDecimal("220000"))
+                .build();
+        assertEquals(0, new BigDecimal("1100000").compareTo(autoCalculatedImportItem.getSubtotal()));
+
+        assertThrows(BusinessException.class, () -> StockImportItem.builder()
+                .quantity(0)
+                .unitCost(new BigDecimal("220000"))
+                .build());
+
+        assertThrows(BusinessException.class, () -> CartItem.builder()
+                .quantity(0)
+                .build());
+
+        Product product = Product.builder()
+                .name("Áo Polo")
+                .slug("ao-polo")
+                .basePrice(new BigDecimal("500000"))
+                .discountPercent(10)
+                .build();
+        ProductColor pc = ProductColor.builder().isActive(true).build();
+        ProductVariant variant = ProductVariant.builder().sku("POLO-M").price(BigDecimal.ZERO).stock(4).build();
+        pc.addVariant(variant);
+        product.addProductColor(pc);
+
+        CartItem cartItem = CartItem.builder().variant(variant).quantity(2).build();
+        cartItem.increaseQuantityCapped(5, variant.getStock());
+        assertEquals(4, cartItem.getQuantity(), "CartItem must cap quantity at available stock");
+        assertEquals(0, new BigDecimal("1800000").compareTo(cartItem.getLineTotal()),
+                "CartItem should calculate its own discounted line total (4 * 450,000)");
+
+        assertEquals(CustomerTier.MEMBER, CustomerTier.fromTotalSpent(new BigDecimal("1999999")));
+        assertEquals(CustomerTier.GOLD, CustomerTier.fromTotalSpent(new BigDecimal("2000000")));
+        assertEquals(CustomerTier.DIAMOND, CustomerTier.fromTotalSpent(new BigDecimal("5000000")));
+        assertEquals("Kim cương", CustomerTier.DIAMOND.getDisplayName());
+    }
+
+    @Test
+    void snapshotImmutabilityAllEntityConstructorsDomainInvariantsAndPaymentDipShouldHold() {
+        // 1. Snapshot entities (OrderItem & StockImportItem) must not expose any public setters
+        boolean orderItemHasPublicSetters = Arrays.stream(OrderItem.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && m.getName().startsWith("set"));
+        assertFalse(orderItemHasPublicSetters, "OrderItem is an immutable snapshot and must not expose public setters");
+
+        boolean stockImportItemHasPublicSetters = Arrays.stream(StockImportItem.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && m.getName().startsWith("set"));
+        assertFalse(stockImportItemHasPublicSetters, "StockImportItem is an immutable snapshot and must not expose public setters");
+
+        // 2. All 21 JPA @Entity classes must hide public constructors (PROTECTED no-arg for JPA + Builder)
+        List<Class<?>> allEntities = List.of(
+                Banner.class, Cart.class, CartItem.class, Category.class, Color.class,
+                ContactMessage.class, Notification.class, Order.class, OrderItem.class,
+                Product.class, ProductColor.class, ProductImage.class, ProductVariant.class,
+                Review.class, Size.class, StockImport.class, StockImportItem.class,
+                User.class, UserAddress.class, Voucher.class, Wishlist.class
+        );
+        for (Class<?> entityClass : allEntities) {
+            boolean hasPublicConstructor = Arrays.stream(entityClass.getDeclaredConstructors())
+                    .anyMatch(c -> Modifier.isPublic(c.getModifiers()));
+            assertFalse(hasPublicConstructor,
+                    entityClass.getSimpleName() + " must not expose public constructors");
+        }
+
+        // 3. Review, Voucher, and User must enforce domain invariants inside the entity
+        assertThrows(BusinessException.class, () -> Review.builder().rating(0).comment("Sao không hợp lệ").build());
+        assertThrows(BusinessException.class, () -> Review.builder().rating(6).comment("Sao vượt quá 5").build());
+
+        LocalDateTime now = LocalDateTime.now();
+        assertThrows(BusinessException.class, () -> Voucher.builder()
+                .code("OVER100")
+                .name("Giảm quá 100%")
+                .discountType(DiscountType.PERCENTAGE)
+                .discountValue(new BigDecimal("120"))
+                .startDate(now)
+                .endDate(now.plusDays(5))
+                .build());
+        assertThrows(BusinessException.class, () -> Voucher.builder()
+                .code("BADDATE")
+                .name("Ngày kết thúc trước ngày bắt đầu")
+                .discountType(DiscountType.FIXED_AMOUNT)
+                .discountValue(new BigDecimal("50000"))
+                .startDate(now.plusDays(5))
+                .endDate(now)
+                .build());
+
+        assertThrows(BusinessException.class, () -> User.builder()
+                .email("underage@luxe.vn")
+                .passwordHash("hashed")
+                .fullName("Chưa đủ 13 tuổi")
+                .dateOfBirth(LocalDate.now().minusYears(5))
+                .build());
+        User normalizedUser = User.builder()
+                .email("nam@luxe.vn")
+                .passwordHash("hashed")
+                .fullName("Nguyễn Văn Nam")
+                .gender("nam")
+                .build();
+        assertEquals("MALE", normalizedUser.getGender());
+
+        // 4. VnPayPaymentStrategy must depend on an abstraction in pattern.payment (DIP), not concrete PaymentService
+        boolean dependsOnConcreteService = Arrays.stream(VnPayPaymentStrategy.class.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.service."));
+        assertFalse(dependsOnConcreteService,
+                "VnPayPaymentStrategy must depend on a domain/pattern abstraction rather than a concrete service class");
+
+        VnPayPaymentStrategy vnPayStrategy = new VnPayPaymentStrategy(
+                (ord, ip) -> "https://sandbox.vnpayment.vn/pay?order=" + ord.getOrderCode() + "&ip=" + ip
+        );
+        Order vnpOrder = Order.builder()
+                .orderCode("ORD-DIP-01")
+                .recipientName("A")
+                .recipientPhone("0901234567")
+                .shippingAddress("HCM")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .build();
+        PaymentInitResult vnpInit = vnPayStrategy.initiatePayment(vnpOrder, "10.0.0.1");
+        assertTrue(vnpInit.requiresRedirect());
+        assertEquals("https://sandbox.vnpayment.vn/pay?order=ORD-DIP-01&ip=10.0.0.1", vnpInit.redirectUrl());
+        assertEquals("VNPay", PaymentMethod.VNPAY.getDisplayName());
+        assertTrue(PaymentMethod.VNPAY.isOnlinePrepaid());
+        assertFalse(PaymentMethod.COD.isOnlinePrepaid());
     }
 }

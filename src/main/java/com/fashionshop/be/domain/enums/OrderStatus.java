@@ -1,15 +1,13 @@
 package com.fashionshop.be.domain.enums;
 
-import com.fashionshop.be.domain.entity.Order;
-
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.Set;
 
 /**
  * Idiomatic Java State Pattern via polymorphic Enum constants:
- * Each state encapsulates both its legal outgoing transitions and its entry side-effects on Order,
- * eliminating repetitive switch/if-else blocks in Order.transitionTo().
+ * Each state encapsulates both its legal outgoing transitions and its entry side-effects
+ * through a capability target instantiated privately inside Order.transitionTo().
  */
 public enum OrderStatus {
     PENDING {
@@ -19,7 +17,7 @@ public enum OrderStatus {
         }
 
         @Override
-        public void applyEntryEffects(Order order, LocalDateTime now, String reason) {
+        public void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason) {
             // Initial state — no entry timestamp mutation required
         }
     },
@@ -30,8 +28,8 @@ public enum OrderStatus {
         }
 
         @Override
-        public void applyEntryEffects(Order order, LocalDateTime now, String reason) {
-            order.applyProcessingEntry(now);
+        public void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason) {
+            target.onEnterProcessing(now);
         }
     },
     SHIPPING {
@@ -41,8 +39,8 @@ public enum OrderStatus {
         }
 
         @Override
-        public void applyEntryEffects(Order order, LocalDateTime now, String reason) {
-            order.applyShippingEntry(now);
+        public void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason) {
+            target.onEnterShipping(now);
         }
     },
     COMPLETED {
@@ -52,8 +50,8 @@ public enum OrderStatus {
         }
 
         @Override
-        public void applyEntryEffects(Order order, LocalDateTime now, String reason) {
-            order.applyCompletedEntry(now);
+        public void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason) {
+            target.onEnterCompleted(now);
         }
     },
     CANCELLED {
@@ -63,10 +61,20 @@ public enum OrderStatus {
         }
 
         @Override
-        public void applyEntryEffects(Order order, LocalDateTime now, String reason) {
-            order.applyCancelledEntry(now, reason);
+        public void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason) {
+            target.onEnterCancelled(now, reason);
         }
     };
+
+    public interface StateTransitionTarget {
+        void onEnterProcessing(LocalDateTime now);
+
+        void onEnterShipping(LocalDateTime now);
+
+        void onEnterCompleted(LocalDateTime now);
+
+        void onEnterCancelled(LocalDateTime now, String reason);
+    }
 
     public boolean canTransitionTo(OrderStatus target) {
         return target != null && this != target && allowedNextStatuses().contains(target);
@@ -74,5 +82,5 @@ public enum OrderStatus {
 
     public abstract Set<OrderStatus> allowedNextStatuses();
 
-    public abstract void applyEntryEffects(Order order, LocalDateTime now, String reason);
+    public abstract void applyEntryEffects(StateTransitionTarget target, LocalDateTime now, String reason);
 }

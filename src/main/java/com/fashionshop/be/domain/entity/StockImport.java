@@ -61,7 +61,7 @@ public class StockImport extends BaseEntity {
     }
 
     public void addItem(StockImportItem item) {
-        item.setStockImport(this);
+        item.assignToStockImport(this);
         this.items.add(item);
         recalculateTotalCost();
     }

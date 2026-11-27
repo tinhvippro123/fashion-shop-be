@@ -278,13 +278,12 @@ public class AdminProductService {
             variant.importStock(pending.quantity(), pending.unitCost());
             productVariantRepository.save(variant);
 
-            BigDecimal subtotal = pending.unitCost().multiply(BigDecimal.valueOf(pending.quantity()));
-            stockImport.addItem(StockImportItem.builder()
+            StockImportItem importItem = StockImportItem.builder()
                     .variant(variant)
                     .quantity(pending.quantity())
                     .unitCost(pending.unitCost())
-                    .subtotal(subtotal)
-                    .build());
+                    .build();
+            stockImport.addItem(importItem);
         }
 
         stockImportRepository.save(stockImport);

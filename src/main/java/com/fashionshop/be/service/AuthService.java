@@ -309,29 +309,11 @@ public class AuthService {
     }
 
     public static void validateBirthDate(LocalDate dob) {
-        if (dob == null) {
-            return;
-        }
-        LocalDate today = LocalDate.now();
-        LocalDate minDate = today.minusYears(100);
-        LocalDate maxDate = today.minusYears(13);
-        if (dob.isBefore(minDate) || dob.isAfter(maxDate)) {
-            throw new BusinessException(ErrorCode.INVALID_BIRTH_DATE);
-        }
+        User.validateBirthDate(dob);
     }
 
     public static String normalizeGender(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "FEMALE";
-        }
-        String upper = raw.trim().toUpperCase();
-        if ("NAM".equals(upper) || "MALE".equals(upper)) {
-            return "MALE";
-        }
-        if ("KHÁC".equals(upper) || "KHAC".equals(upper) || "OTHER".equals(upper)) {
-            return "OTHER";
-        }
-        return "FEMALE";
+        return User.normalizeGender(raw);
     }
 
     public String getOtpForTesting(String email) {

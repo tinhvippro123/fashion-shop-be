@@ -168,7 +168,7 @@ public class Order extends BaseEntity {
     }
 
     public void addItem(OrderItem item) {
-        item.setOrder(this);
+        item.assignToOrder(this);
         this.items.add(item);
     }
 
@@ -195,19 +195,43 @@ public class Order extends BaseEntity {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);
         }
         this.status = nextStatus;
-        nextStatus.applyEntryEffects(this, LocalDateTime.now(), reason);
+        nextStatus.applyEntryEffects(createTransitionTarget(), LocalDateTime.now(), reason);
     }
 
-    public void applyProcessingEntry(LocalDateTime now) {
+    private OrderStatus.StateTransitionTarget createTransitionTarget() {
+        return new OrderStatus.StateTransitionTarget() {
+            @Override
+            public void onEnterProcessing(LocalDateTime now) {
+                enterProcessing(now);
+            }
+
+            @Override
+            public void onEnterShipping(LocalDateTime now) {
+                enterShipping(now);
+            }
+
+            @Override
+            public void onEnterCompleted(LocalDateTime now) {
+                enterCompleted(now);
+            }
+
+            @Override
+            public void onEnterCancelled(LocalDateTime now, String reason) {
+                enterCancelled(now, reason);
+            }
+        };
+    }
+
+    private void enterProcessing(LocalDateTime now) {
         if (this.confirmedAt == null) {
             this.confirmedAt = now;
         }
-        if (this.paymentMethod == PaymentMethod.BANK_TRANSFER || this.paymentMethod == PaymentMethod.VNPAY) {
+        if (this.paymentMethod != null && this.paymentMethod.isOnlinePrepaid()) {
             this.paymentStatus = PaymentStatus.PAID;
         }
     }
 
-    public void applyShippingEntry(LocalDateTime now) {
+    private void enterShipping(LocalDateTime now) {
         if (this.confirmedAt == null) {
             this.confirmedAt = this.getCreatedAt() != null ? this.getCreatedAt() : now;
         }
@@ -216,7 +240,7 @@ public class Order extends BaseEntity {
         }
     }
 
-    public void applyCompletedEntry(LocalDateTime now) {
+    private void enterCompleted(LocalDateTime now) {
         if (this.confirmedAt == null) {
             this.confirmedAt = this.getCreatedAt() != null ? this.getCreatedAt() : now;
         }
@@ -229,7 +253,7 @@ public class Order extends BaseEntity {
         this.paymentStatus = PaymentStatus.PAID;
     }
 
-    public void applyCancelledEntry(LocalDateTime now, String reason) {
+    private void enterCancelled(LocalDateTime now, String reason) {
         if (this.cancelledAt == null) {
             this.cancelledAt = now;
         }
