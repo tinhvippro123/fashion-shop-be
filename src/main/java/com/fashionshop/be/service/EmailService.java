@@ -3,6 +3,8 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.domain.entity.ContactMessage;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
+import com.fashionshop.be.domain.enums.OrderStatus;
+import com.fashionshop.be.event.OrderStatusChangedEvent;
 import jakarta.annotation.PreDestroy;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
@@ -10,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -86,6 +89,17 @@ public class EmailService {
         }, mailExecutor);
 
         return true;
+    }
+
+    @EventListener
+    public void onOrderStatusChanged(OrderStatusChangedEvent event) {
+        if (event != null && event.newStatus() == OrderStatus.COMPLETED) {
+            try {
+                sendOrderCompletedEmail(event.order());
+            } catch (Exception ex) {
+                log.error("[LUXE EMAIL] Lỗi khi xử lý sự kiện gửi email đơn hoàn tất: {}", ex.getMessage());
+            }
+        }
     }
 
     /**

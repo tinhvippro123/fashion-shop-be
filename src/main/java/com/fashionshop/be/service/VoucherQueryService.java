@@ -32,9 +32,7 @@ public class VoucherQueryService {
         LocalDateTime now = LocalDateTime.now();
         return voucherRepository.findByStatusOrderByCreatedAtDesc(VoucherStatus.ACTIVE)
                 .stream()
-                .filter(v -> (v.getStartDate() == null || !now.isBefore(v.getStartDate()))
-                        && (v.getEndDate() == null || !now.isAfter(v.getEndDate()))
-                        && (v.getUsageLimit() == null || v.getUsedCount() < v.getUsageLimit()))
+                .filter(v -> v.isUsableAt(now))
                 .map(CatalogMapper::toVoucherDto)
                 .toList();
     }

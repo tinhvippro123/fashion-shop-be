@@ -21,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -184,14 +183,8 @@ public class CartService {
             ProductColor pc = variant.getProductColor();
             Product product = pc.getProduct();
 
-            BigDecimal basePrice = (variant.getPrice() != null && variant.getPrice().compareTo(BigDecimal.ZERO) > 0)
-                    ? variant.getPrice()
-                    : product.getBasePrice();
-
-            BigDecimal unitPrice = product.getDiscountPercent() > 0
-                    ? basePrice.multiply(BigDecimal.valueOf(100 - product.getDiscountPercent()))
-                            .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
-                    : basePrice;
+            BigDecimal basePrice = variant.getBaseSellingPrice();
+            BigDecimal unitPrice = variant.getEffectivePrice();
 
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(item.getQuantity()));
             String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
@@ -226,4 +219,3 @@ public class CartService {
                 .build();
     }
 }
-

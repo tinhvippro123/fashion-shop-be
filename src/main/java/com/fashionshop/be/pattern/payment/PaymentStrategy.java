@@ -10,5 +10,5 @@ import com.fashionshop.be.domain.enums.PaymentMethod;
 public interface PaymentStrategy {
     PaymentMethod getSupportedMethod();
 
-    String initiatePayment(Order order, String clientIp);
+    PaymentInitResult initiatePayment(Order order, String clientIp);
 }

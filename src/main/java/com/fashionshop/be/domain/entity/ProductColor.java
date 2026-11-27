@@ -9,22 +9,21 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Entity
 @Table(name = "product_colors")
 @Getter
 @Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductColor extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -36,27 +35,70 @@ public class ProductColor extends BaseEntity {
     private Color color;
 
     @Column(name = "is_active", nullable = false)
-    @Builder.Default
     private boolean isActive = true;
 
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "productColor", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("displayOrder ASC, id ASC")
-    @Builder.Default
     private List<ProductImage> images = new ArrayList<>();
 
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "productColor", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
-    @Builder.Default
     private List<ProductVariant> variants = new ArrayList<>();
+
+    @Builder
+    private ProductColor(Product product, Color color, Boolean isActive) {
+        this.product = product;
+        this.color = color;
+        this.isActive = isActive == null || isActive;
+        this.images = new ArrayList<>();
+        this.variants = new ArrayList<>();
+    }
+
+    public List<ProductImage> getImages() {
+        return Collections.unmodifiableList(this.images);
+    }
+
+    public List<ProductVariant> getVariants() {
+        return Collections.unmodifiableList(this.variants);
+    }
 
     public void addImage(ProductImage image) {
         image.setProductColor(this);
         this.images.add(image);
     }
 
+    public void clearImages() {
+        this.images.clear();
+    }
+
+    public void replaceImages(List<String> imageUrls) {
+        this.images.clear();
+        if (imageUrls == null) {
+            return;
+        }
+        int order = 0;
+        for (String url : imageUrls) {
+            if (url != null && !url.isBlank()) {
+                addImage(ProductImage.builder()
+                        .imageUrl(url.trim())
+                        .displayOrder(order++)
+                        .build());
+            }
+        }
+    }
+
     public void addVariant(ProductVariant variant) {
         variant.setProductColor(this);
         this.variants.add(variant);
     }
-}
 
+    public void removeVariant(ProductVariant variant) {
+        if (this.variants.remove(variant)) {
+            variant.setProductColor(null);
+        }
+    }
+}

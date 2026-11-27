@@ -53,6 +53,7 @@ public enum ErrorCode {
     PRODUCT_COLOR_IMAGES_REQUIRED("Mỗi màu sắc của sản phẩm đăng bán phải có ít nhất 1 hình ảnh riêng. Nếu chưa đủ ảnh, vui lòng chọn 'Lưu nháp'."),
     VARIANT_NOT_FOUND("Biến thể sản phẩm không tồn tại"),
     INSUFFICIENT_STOCK("Số lượng sản phẩm trong kho không đủ"),
+    INVALID_PRICE("Giá sản phẩm hoặc đơn hàng không hợp lệ"),
     INVALID_QUANTITY("Số lượng không hợp lệ"),
     INVALID_COST_PRICE("Giá vốn không hợp lệ"),
 
@@ -79,6 +80,7 @@ public enum ErrorCode {
     // --- Nhập kho & Đánh giá & Banner & Thanh toán ---
     STOCK_IMPORT_NOT_FOUND("Phiếu nhập kho không tồn tại"),
     REVIEW_NOT_FOUND("Đánh giá không tồn tại"),
+    REVIEW_REPLY_EMPTY("Nội dung phản hồi đánh giá không được để trống"),
     REVIEW_PURCHASE_REQUIRED("Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công"),
     REVIEW_ALREADY_EXISTS("Bạn đã đánh giá sản phẩm này rồi"),
     BANNER_NOT_FOUND("Banner không tồn tại"),

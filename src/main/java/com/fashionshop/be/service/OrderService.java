@@ -12,6 +12,7 @@ import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.dto.OrderDtos;
+import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ForbiddenException;
@@ -19,23 +20,22 @@ import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
+import com.fashionshop.be.pattern.payment.PaymentInitResult;
 import com.fashionshop.be.pattern.payment.PaymentStrategy;
 import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
 import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.OrderRepository;
-import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
-import com.fashionshop.be.repository.ReviewRepository;
 import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.VoucherRepository;
 import com.fashionshop.be.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -55,30 +55,30 @@ public class OrderService {
     private final SecurityUtils securityUtils;
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
-    private final ProductRepository productRepository;
     private final UserAddressRepository userAddressRepository;
-    private final NotificationService notificationService;
-    private final ReviewRepository reviewRepository;
+    private final OrderMapper orderMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public OrderDtos.OrderResponseDto createOrder(OrderDtos.CreateOrderRequest request) {
+        return createOrder(request, "127.0.0.1");
+    }
+
+    @Transactional
+    public OrderDtos.OrderResponseDto createOrder(OrderDtos.CreateOrderRequest request, String clientIp) {
         User currentUser = securityUtils.getCurrentUserOptional().orElse(null);
 
         PaymentMethod paymentMethod = parsePaymentMethod(request.getPaymentMethod());
-        PaymentStatus initialPaymentStatus = PaymentStatus.UNPAID;
-
         String orderCode = "ORD-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
                 + "-" + (1000 + (System.currentTimeMillis() % 9000));
 
         String recipientPhone = request.getRecipientPhone() != null ? request.getRecipientPhone().trim() : "";
 
-        // Tự động cập nhật số điện thoại cho tài khoản người dùng nếu tài khoản chưa có số điện thoại
         if (currentUser != null && (currentUser.getPhone() == null || currentUser.getPhone().isBlank()) && !recipientPhone.isBlank()) {
             currentUser.setPhone(recipientPhone);
             userRepository.save(currentUser);
         }
 
-        // Tự động lưu địa chỉ giao hàng vào sổ địa chỉ nếu tài khoản chưa có địa chỉ này
         if (currentUser != null && request.getShippingAddress() != null && !request.getShippingAddress().isBlank()) {
             saveShippingAddressToUserBookIfNotExists(currentUser, request.getRecipientName(), recipientPhone, request.getShippingAddress());
         }
@@ -93,7 +93,7 @@ public class OrderService {
                         : (currentUser == null ? null : currentUser.getEmail()))
                 .shippingAddress(request.getShippingAddress().trim())
                 .paymentMethod(paymentMethod)
-                .paymentStatus(initialPaymentStatus)
+                .paymentStatus(PaymentStatus.UNPAID)
                 .status(OrderStatus.PENDING)
                 .note(request.getNote())
                 .build();
@@ -102,7 +102,6 @@ public class OrderService {
             ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
 
-            // OOP Encapsulation: ProductVariant validates & deducts its own stock
             variant.deductStock(itemReq.getQuantity());
             productVariantRepository.save(variant);
 
@@ -111,21 +110,16 @@ public class OrderService {
             if (!product.isActive()) {
                 throw new BusinessException(ErrorCode.PRODUCT_STOPPED_BUSINESS);
             }
-            BigDecimal baseUnitPrice = (variant.getPrice() != null && variant.getPrice().compareTo(BigDecimal.ZERO) > 0)
-                    ? variant.getPrice()
-                    : product.getBasePrice();
-            BigDecimal effectiveUnitPrice = product.getDiscountPercent() > 0
-                    ? baseUnitPrice.multiply(BigDecimal.valueOf(100 - product.getDiscountPercent()))
-                            .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
-                    : baseUnitPrice;
 
+            // GRASP Information Expert: ProductVariant calculates its own effective unit price
+            BigDecimal effectiveUnitPrice = variant.getEffectivePrice();
             BigDecimal lineTotal = effectiveUnitPrice.multiply(BigDecimal.valueOf(itemReq.getQuantity()));
             String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
 
             order.addItem(OrderItem.builder()
                     .variant(variant)
                     .productId(product.getId())
-                    .productSlug(CatalogService.buildProductSlug(product))
+                    .productSlug(CatalogMapper.buildProductSlug(product))
                     .productName(product.getName())
                     .colorName(pc.getColor().getName())
                     .sizeName(variant.getSize().getName())
@@ -138,7 +132,6 @@ public class OrderService {
                     .build());
         }
 
-        // Calculate subtotal first so Voucher Strategy can evaluate
         order.recalculateTotals(DEFAULT_SHIPPING_FEE, BigDecimal.ZERO);
 
         BigDecimal discountAmount = BigDecimal.ZERO;
@@ -147,7 +140,6 @@ public class OrderService {
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VOUCHER_NOT_FOUND));
 
             voucher.validateApplicable(order.getSubtotal(), LocalDateTime.now());
-            // OOP Polymorphism via Strategy + Factory Pattern
             DiscountStrategy strategy = discountStrategyFactory.getStrategy(voucher.getDiscountType());
             discountAmount = strategy.calculateDiscount(order.getSubtotal(), voucher);
             voucher.consumeUsage();
@@ -158,7 +150,6 @@ public class OrderService {
         order.recalculateTotals(DEFAULT_SHIPPING_FEE, discountAmount);
         Order saved = orderRepository.save(order);
 
-        // Xóa giỏ hàng trên máy chủ nếu người dùng đã đăng nhập
         if (currentUser != null) {
             cartRepository.findByUserId(currentUser.getId()).ifPresent(c -> {
                 c.clear();
@@ -166,11 +157,14 @@ public class OrderService {
             });
         }
 
-        OrderDtos.OrderResponseDto dto = toOrderDto(saved);
+        OrderDtos.OrderResponseDto dto = orderMapper.toOrderDto(saved);
         PaymentStrategy paymentStrategy = paymentStrategyFactory.getStrategy(saved.getPaymentMethod());
-        String redirectUrl = paymentStrategy.initiatePayment(saved, "127.0.0.1");
-        if (redirectUrl != null) {
-            dto.setPaymentUrl(redirectUrl);
+        PaymentInitResult paymentResult = paymentStrategy.initiatePayment(
+                saved,
+                (clientIp == null || clientIp.isBlank()) ? "127.0.0.1" : clientIp
+        );
+        if (paymentResult.requiresRedirect()) {
+            dto.setPaymentUrl(paymentResult.redirectUrl());
         }
         return dto;
     }
@@ -180,7 +174,7 @@ public class OrderService {
         User user = securityUtils.getCurrentUserRequired();
         return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
-                .map(this::toOrderDto)
+                .map(orderMapper::toOrderDto)
                 .toList();
     }
 
@@ -192,14 +186,14 @@ public class OrderService {
             if (!order.getOrderCode().equalsIgnoreCase(idOrCode.trim())) {
                 throw new UnauthorizedException(ErrorCode.UNAUTHENTICATED);
             }
-            return toOrderDto(order);
+            return orderMapper.toOrderDto(order);
         }
         if (!currentUser.isAdmin()
                 && order.getUser() != null
                 && !order.getUser().getId().equals(currentUser.getId())) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
-        return toOrderDto(order);
+        return orderMapper.toOrderDto(order);
     }
 
     @Transactional(readOnly = true)
@@ -215,7 +209,7 @@ public class OrderService {
         if (!order.getRecipientPhone().equals(phone.trim())) {
             throw new BusinessException(ErrorCode.ORDER_PHONE_MISMATCH);
         }
-        return toOrderDto(order);
+        return orderMapper.toOrderDto(order);
     }
 
     @Transactional
@@ -246,7 +240,7 @@ public class OrderService {
     public List<OrderDtos.OrderResponseDto> getAllAdminOrders() {
         return orderRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(this::toOrderDto)
+                .map(orderMapper::toOrderDto)
                 .toList();
     }
 
@@ -280,12 +274,13 @@ public class OrderService {
             }
         }
         Order saved = orderRepository.save(order);
+        // Observer Pattern via Spring ApplicationEventPublisher
         try {
-            notificationService.createOrderNotification(saved, targetStatus);
-        } catch (Exception ex) {
-            // Keep transition successful even if notification fails
+            eventPublisher.publishEvent(new OrderStatusChangedEvent(saved, targetStatus));
+        } catch (Exception ignored) {
+            // Keep order state transition resilient even if a downstream observer fails
         }
-        return toOrderDto(saved);
+        return orderMapper.toOrderDto(saved);
     }
 
     public Order resolveOrder(String idOrCode) {
@@ -305,6 +300,10 @@ public class OrderService {
                 });
     }
 
+    public OrderDtos.OrderResponseDto toOrderDto(Order order) {
+        return orderMapper.toOrderDto(order);
+    }
+
     private PaymentMethod parsePaymentMethod(String raw) {
         if (raw == null || raw.isBlank()) {
             return PaymentMethod.COD;
@@ -314,122 +313,6 @@ public class OrderService {
         } catch (IllegalArgumentException ex) {
             return PaymentMethod.COD;
         }
-    }
-
-    public OrderDtos.OrderResponseDto toOrderDto(Order order) {
-        String methodLabel = switch (order.getPaymentMethod()) {
-            case BANK_TRANSFER -> "Chuyển khoản";
-            case VNPAY -> "VNPay";
-            case COD -> "COD";
-        };
-        String paymentLabel = switch (order.getPaymentStatus()) {
-            case PAID -> "Đã thanh toán (" + methodLabel + ")";
-            case REFUNDED -> "Đã hoàn tiền";
-            case UNPAID -> "Chưa thanh toán (" + methodLabel + ")";
-        };
-
-        java.util.Set<Long> reviewedProductIds = java.util.Collections.emptySet();
-        if (order.getUser() != null) {
-            reviewedProductIds = new java.util.HashSet<>(reviewRepository.findReviewedProductIdsByUserId(order.getUser().getId()));
-        }
-        final java.util.Set<Long> finalReviewedIds = reviewedProductIds;
-
-        List<OrderDtos.OrderItemDto> items = order.getItems().stream()
-                .map(i -> OrderDtos.OrderItemDto.builder()
-                        .id(String.valueOf(i.getId()))
-                        .variantId(i.getVariant() == null ? null : i.getVariant().getId())
-                        .productId(i.getProductId())
-                        .productSlug(resolveProductSlug(i))
-                        .name(i.getProductName())
-                        .image(i.getImageUrl() == null ? "" : i.getImageUrl())
-                        .variantInfo("Màu: " + i.getColorName() + " | Size: " + i.getSizeName())
-                        .colorName(i.getColorName())
-                        .sizeName(i.getSizeName())
-                        .sku(i.getSku())
-                        .price(i.getUnitPrice())
-                        .costPrice(i.getCostPrice())
-                        .quantity(i.getQuantity())
-                        .totalPrice(i.getTotalPrice())
-                        .isReviewed(i.getProductId() != null && finalReviewedIds.contains(i.getProductId()))
-                        .build())
-                .toList();
-
-        List<OrderDtos.AppliedPromotionDto> appliedPromotions =
-                (order.getVoucherCode() != null && order.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0)
-                        ? List.of(OrderDtos.AppliedPromotionDto.builder()
-                        .id(order.getVoucherCode())
-                        .name("Mã giảm giá " + order.getVoucherCode())
-                        .code(order.getVoucherCode())
-                        .discountAmount(order.getDiscountAmount())
-                        .build())
-                        : List.of();
-
-        String confirmedAt = order.getConfirmedAt() != null ? SlugUtils.formatDateTime(order.getConfirmedAt()) : null;
-        String shippingAt = order.getShippingAt() != null ? SlugUtils.formatDateTime(order.getShippingAt()) : null;
-        String completedAt = order.getCompletedAt() != null ? SlugUtils.formatDateTime(order.getCompletedAt()) : null;
-        String cancelledAt = order.getCancelledAt() != null ? SlugUtils.formatDateTime(order.getCancelledAt()) : null;
-
-        if (confirmedAt == null && (order.getStatus() == OrderStatus.PROCESSING || order.getStatus() == OrderStatus.SHIPPING || order.getStatus() == OrderStatus.COMPLETED)) {
-            confirmedAt = (order.getStatus() == OrderStatus.PROCESSING && order.getUpdatedAt() != null)
-                    ? SlugUtils.formatDateTime(order.getUpdatedAt())
-                    : SlugUtils.formatDateTime(order.getCreatedAt());
-        }
-        if (shippingAt == null && (order.getStatus() == OrderStatus.SHIPPING || order.getStatus() == OrderStatus.COMPLETED)) {
-            shippingAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
-        if (completedAt == null && order.getStatus() == OrderStatus.COMPLETED) {
-            completedAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
-        if (cancelledAt == null && order.getStatus() == OrderStatus.CANCELLED) {
-            cancelledAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
-
-        String resolvedEmail = order.getRecipientEmail();
-        if (resolvedEmail == null && order.getUser() != null) {
-            resolvedEmail = order.getUser().getEmail();
-        }
-
-        return OrderDtos.OrderResponseDto.builder()
-                .id(order.getOrderCode())
-                .numericId(order.getId())
-                .orderCode(order.getOrderCode())
-                .customerName(order.getRecipientName())
-                .customerEmail(resolvedEmail)
-                .customerPhone(order.getRecipientPhone())
-                .date(SlugUtils.formatDate(order.getCreatedAt()))
-                .createdAt(SlugUtils.formatDateTime(order.getCreatedAt()))
-                .updatedAt(order.getUpdatedAt() != null ? SlugUtils.formatDateTime(order.getUpdatedAt()) : SlugUtils.formatDateTime(order.getCreatedAt()))
-                .confirmedAt(confirmedAt)
-                .shippingAt(shippingAt)
-                .completedAt(completedAt)
-                .cancelledAt(cancelledAt)
-                .status(order.getStatus().name())
-                .paymentStatus(order.getPaymentStatus().name())
-                .paymentMethod(order.getPaymentMethod().name())
-                .payment(paymentLabel)
-                .total(SlugUtils.formatVnd(order.getTotalAmount()))
-                .subtotal(order.getSubtotal())
-                .shippingFee(order.getShippingFee())
-                .discount(order.getDiscountAmount())
-                .totalAmount(order.getTotalAmount())
-                .voucherCode(order.getVoucherCode())
-                .note(order.getNote())
-                .cancelReason(order.getCancelReason())
-                .items(items)
-                .appliedPromotions(appliedPromotions)
-                .customer(OrderDtos.CustomerInfoDto.builder()
-                        .id(order.getUser() == null ? null : String.valueOf(order.getUser().getId()))
-                        .name(order.getRecipientName())
-                        .type(order.getUser() == null ? "Khách vãng lai" : "Thành viên LUXE")
-                        .email(resolvedEmail == null ? "—" : resolvedEmail)
-                        .phone(order.getRecipientPhone())
-                        .build())
-                .shipping(OrderDtos.ShippingInfoDto.builder()
-                        .address(order.getShippingAddress())
-                        .method("Giao hàng tiêu chuẩn LUXE Express")
-                        .code("LX" + String.format("%06d", order.getId() == null ? 1 : order.getId()))
-                        .build())
-                .build();
     }
 
     private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone, String shippingAddress) {
@@ -454,21 +337,7 @@ public class OrderService {
                         .build();
                 userAddressRepository.save(newAddr);
             }
-        } catch (Exception ignored) {}
-    }
-
-    private String resolveProductSlug(OrderItem item) {
-        if (item.getProductSlug() != null && !item.getProductSlug().isBlank()) {
-            return item.getProductSlug();
+        } catch (Exception ignored) {
         }
-        if (item.getVariant() != null && item.getVariant().getProductColor() != null
-                && item.getVariant().getProductColor().getProduct() != null) {
-            return CatalogService.buildProductSlug(item.getVariant().getProductColor().getProduct());
-        }
-        if (item.getProductId() != null) {
-            return productRepository.findById(item.getProductId()).map(CatalogService::buildProductSlug).orElse(null);
-        }
-        return null;
     }
 }
-

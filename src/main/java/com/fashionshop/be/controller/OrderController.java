@@ -3,6 +3,7 @@ package com.fashionshop.be.controller;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.OrderService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,8 +26,15 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping
-    public ApiResponse<OrderDtos.OrderResponseDto> createOrder(@Valid @RequestBody OrderDtos.CreateOrderRequest request) {
-        return ApiResponse.ok("Đặt hàng thành công", orderService.createOrder(request));
+    public ApiResponse<OrderDtos.OrderResponseDto> createOrder(
+            @Valid @RequestBody OrderDtos.CreateOrderRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        String forwarded = servletRequest.getHeader("X-Forwarded-For");
+        String clientIp = (forwarded != null && !forwarded.isBlank())
+                ? forwarded.split(",")[0].trim()
+                : servletRequest.getRemoteAddr();
+        return ApiResponse.ok("Đặt hàng thành công", orderService.createOrder(request, clientIp));
     }
 
     @GetMapping("/my-orders")
@@ -65,4 +73,3 @@ public class OrderController {
         return ApiResponse.ok("Đã hủy đơn hàng chưa thanh toán thành công", orderService.cancelUnpaidOrder(idOrCode, reason));
     }
 }
-

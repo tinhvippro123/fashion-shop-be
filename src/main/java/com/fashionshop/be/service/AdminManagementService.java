@@ -263,7 +263,7 @@ public class AdminManagementService {
     public CatalogDtos.ReviewDto replyReview(Long id, String reply) {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
-        review.setAdminReply(reply.trim());
+        review.reply(reply);
         return catalogMapper.toReviewDto(reviewRepository.save(review));
     }
 
@@ -271,7 +271,7 @@ public class AdminManagementService {
     public CatalogDtos.ReviewDto toggleReviewVisibility(Long id) {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
-        review.setVisible(!review.isVisible());
+        review.toggleVisibility();
         return catalogMapper.toReviewDto(reviewRepository.save(review));
     }
 

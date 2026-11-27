@@ -10,7 +10,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -23,9 +22,7 @@ import java.time.LocalDateTime;
 @Table(name = "vouchers")
 @Getter
 @Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Voucher extends BaseEntity {
 
     @Column(nullable = false, unique = true, length = 50)
@@ -42,7 +39,6 @@ public class Voucher extends BaseEntity {
     private BigDecimal discountValue;
 
     @Column(name = "min_order_value", nullable = false, precision = 14, scale = 2)
-    @Builder.Default
     private BigDecimal minOrderValue = BigDecimal.ZERO;
 
     @Column(name = "max_discount_amount", precision = 14, scale = 2)
@@ -59,14 +55,67 @@ public class Voucher extends BaseEntity {
 
     @Setter(AccessLevel.NONE)
     @Column(name = "used_count", nullable = false)
-    @Builder.Default
     private int usedCount = 0;
 
     @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    @Builder.Default
     private VoucherStatus status = VoucherStatus.ACTIVE;
+
+    @Builder
+    private Voucher(
+            String code,
+            String name,
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal minOrderValue,
+            BigDecimal maxDiscountAmount,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            Integer usageLimit,
+            Integer usedCount,
+            VoucherStatus status
+    ) {
+        if (discountValue != null && discountValue.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (minOrderValue != null && minOrderValue.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        if (maxDiscountAmount != null && maxDiscountAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        int resolvedUsedCount = usedCount == null ? 0 : usedCount;
+        if (resolvedUsedCount < 0) {
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY);
+        }
+
+        this.code = code;
+        this.name = name;
+        this.discountType = discountType;
+        this.discountValue = discountValue;
+        this.minOrderValue = minOrderValue != null ? minOrderValue : BigDecimal.ZERO;
+        this.maxDiscountAmount = maxDiscountAmount;
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.usageLimit = usageLimit;
+        this.usedCount = resolvedUsedCount;
+        this.status = status != null ? status : VoucherStatus.ACTIVE;
+    }
+
+    public boolean isUsableAt(LocalDateTime now) {
+        LocalDateTime checkTime = now != null ? now : LocalDateTime.now();
+        if (this.status != VoucherStatus.ACTIVE) {
+            return false;
+        }
+        if (this.startDate != null && checkTime.isBefore(this.startDate)) {
+            return false;
+        }
+        if (this.endDate != null && checkTime.isAfter(this.endDate)) {
+            return false;
+        }
+        return this.usageLimit == null || this.usedCount < this.usageLimit;
+    }
 
     public void validateApplicable(BigDecimal orderSubtotal, LocalDateTime now) {
         if (this.status == VoucherStatus.CANCELLED) {
@@ -143,4 +192,3 @@ public class Voucher extends BaseEntity {
         }
     }
 }
-

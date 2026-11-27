@@ -7,12 +7,14 @@ import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
+import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.service.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,9 +37,12 @@ public class NotificationIntegrationTest {
     @Autowired
     private NotificationService notificationService;
 
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
+
     @Test
     @Transactional
-    void testOrderNotificationLifecycle() {
+    void testOrderNotificationLifecycleViaApplicationEventPublisher() {
         // 1. Create customer user
         String email = "notif_user_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
         User user = userRepository.save(User.builder()
@@ -58,6 +63,7 @@ public class NotificationIntegrationTest {
                 .paymentStatus(PaymentStatus.UNPAID)
                 .recipientName("Test Customer")
                 .recipientPhone("0987654321")
+                .recipientEmail(email)
                 .shippingAddress("123 Test Street, Hanoi")
                 .subtotal(new BigDecimal("500000"))
                 .shippingFee(new BigDecimal("30000"))
@@ -67,10 +73,10 @@ public class NotificationIntegrationTest {
         long initialUnread = notificationService.getUnreadCount(user);
         assertEquals(0, initialUnread);
 
-        // 3. Transition order to PROCESSING -> SHIPPING -> COMPLETED
-        notificationService.createOrderNotification(order, OrderStatus.PROCESSING);
-        notificationService.createOrderNotification(order, OrderStatus.SHIPPING);
-        notificationService.createOrderNotification(order, OrderStatus.COMPLETED);
+        // 3. Publish Spring domain events (Observer Pattern) for PROCESSING -> SHIPPING -> COMPLETED
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.PROCESSING));
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.SHIPPING));
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.COMPLETED));
 
         long unreadCount = notificationService.getUnreadCount(user);
         assertEquals(3, unreadCount);
@@ -84,4 +90,3 @@ public class NotificationIntegrationTest {
         assertEquals(0, notificationService.getUnreadCount(user));
     }
 }
-

@@ -5,9 +5,11 @@ import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.dto.NotificationDtos;
+import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,29 +24,23 @@ import java.util.stream.Collectors;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final EmailService emailService;
+
+    @EventListener
+    @Transactional
+    public void onOrderStatusChanged(OrderStatusChangedEvent event) {
+        if (event == null) {
+            return;
+        }
+        createOrderNotification(event.order(), event.newStatus());
+    }
 
     @Transactional
     public void createOrderNotification(Order order, OrderStatus newStatus) {
-        if (order == null) {
+        if (order == null || order.getUser() == null) {
             return;
         }
 
         String orderCode = order.getOrderCode() != null ? order.getOrderCode() : ("#" + order.getId());
-
-        // Gửi email thông báo khi đơn giao thành công (cho cả khách có tài khoản lẫn khách vãng lai nếu có email)
-        if (newStatus == OrderStatus.COMPLETED) {
-            try {
-                emailService.sendOrderCompletedEmail(order);
-            } catch (Exception ex) {
-                log.error("[NOTIFICATION] Lỗi khi kích hoạt gửi email đơn {}: {}", orderCode, ex.getMessage());
-            }
-        }
-
-        if (order.getUser() == null) {
-            return;
-        }
-
         String title;
         String message;
 
@@ -118,4 +114,3 @@ public class NotificationService {
                 .build();
     }
 }
-

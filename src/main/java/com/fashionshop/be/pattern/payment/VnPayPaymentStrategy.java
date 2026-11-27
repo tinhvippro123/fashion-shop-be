@@ -18,7 +18,7 @@ public class VnPayPaymentStrategy implements PaymentStrategy {
     }
 
     @Override
-    public String initiatePayment(Order order, String clientIp) {
-        return paymentService.createVnPayPaymentUrl(order, clientIp);
+    public PaymentInitResult initiatePayment(Order order, String clientIp) {
+        return PaymentInitResult.redirectTo(paymentService.createVnPayPaymentUrl(order, clientIp));
     }
 }

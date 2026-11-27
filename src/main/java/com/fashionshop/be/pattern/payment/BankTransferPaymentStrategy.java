@@ -13,7 +13,7 @@ public class BankTransferPaymentStrategy implements PaymentStrategy {
     }
 
     @Override
-    public String initiatePayment(Order order, String clientIp) {
-        return null;
+    public PaymentInitResult initiatePayment(Order order, String clientIp) {
+        return PaymentInitResult.noRedirect();
     }
 }
