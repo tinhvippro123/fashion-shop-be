@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -45,13 +46,26 @@ public class ProductVariant extends BaseEntity {
     @Builder.Default
     private BigDecimal price = BigDecimal.ZERO;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cost_price", nullable = false, precision = 14, scale = 2)
     @Builder.Default
     private BigDecimal costPrice = BigDecimal.ZERO;
 
+    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     @Builder.Default
     private int stock = 0;
+
+    public void updateCostPrice(BigDecimal newCostPrice) {
+        if (newCostPrice == null || newCostPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.INVALID_COST_PRICE);
+        }
+        this.costPrice = newCostPrice;
+    }
+
+    public void clearStockForDiscontinuedVariant() {
+        this.stock = 0;
+    }
 
     public void importStock(int quantity, BigDecimal unitCost) {
         if (quantity <= 0) {

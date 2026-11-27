@@ -1,10 +1,15 @@
 package com.fashionshop.be.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -51,8 +56,12 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class CategoryUpsertRequest {
         @NotBlank(message = "Tên danh mục không được để trống")
+        @Size(min = 2, max = 60, message = "Tên danh mục phải từ 2 đến 60 ký tự")
         private String name;
+        @Size(max = 80, message = "Đường dẫn (slug) không vượt quá 80 ký tự")
+        @Pattern(regexp = "^$|^[a-z0-9]+(?:-[a-z0-9]+)*$", message = "Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang")
         private String slug;
+        @Size(max = 300, message = "Mô tả danh mục không vượt quá 300 ký tự")
         private String description;
         private Long parentId;
         private Boolean isActive;
@@ -64,7 +73,9 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class ColorDto {
         private Long id;
+        @Size(max = 30, message = "Tên màu sắc không vượt quá 30 ký tự")
         private String name;
+        @Pattern(regexp = "^$|^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", message = "Mã màu Hex không hợp lệ (VD: #111111)")
         private String hexCode;
     }
 
@@ -74,7 +85,11 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class SizeDto {
         private Long id;
+        @Size(max = 15, message = "Tên kích thước không vượt quá 15 ký tự")
+        @Pattern(regexp = "^$|^[A-Za-z0-9/_-]+$", message = "Tên kích thước chỉ chứa chữ cái không dấu, số hoặc dấu gạch")
         private String name;
+        @Min(value = 0, message = "Thứ tự sắp xếp không được âm")
+        @Max(value = 99, message = "Thứ tự sắp xếp tối đa là 99")
         private int sortOrder;
     }
 
@@ -134,9 +149,17 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class AdminVariantPayloadDto {
         private Long id;
+        @Size(max = 40, message = "Mã SKU không vượt quá 40 ký tự")
+        @Pattern(regexp = "^$|^[A-Za-z0-9_-]+$", message = "Mã SKU chỉ chứa chữ không dấu, số, dấu gạch ngang hoặc gạch dưới")
         private String sku;
+        @DecimalMin(value = "0", message = "Giá biến thể không được âm")
+        @DecimalMax(value = "100000000", message = "Giá biến thể không vượt quá 100.000.000đ")
         private BigDecimal price;
+        @DecimalMin(value = "0", message = "Giá vốn không được âm")
+        @DecimalMax(value = "100000000", message = "Giá vốn không vượt quá 100.000.000đ")
         private BigDecimal costPrice;
+        @Min(value = 0, message = "Tồn kho biến thể không được âm")
+        @Max(value = 10000, message = "Tồn kho biến thể tối đa là 10.000")
         private int stock;
         private Map<String, String> options;
         private String image;
@@ -183,23 +206,36 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class AdminProductUpsertRequest {
         @NotBlank(message = "Tên sản phẩm không được để trống")
+        @Size(min = 3, max = 100, message = "Tên sản phẩm phải từ 3 đến 100 ký tự")
         private String name;
+        @Size(max = 5000, message = "Mô tả sản phẩm không vượt quá 5000 ký tự")
         private String description;
+        @Size(max = 150, message = "Chất liệu không vượt quá 150 ký tự")
         private String material;
+        @Size(max = 500, message = "Hướng dẫn bảo quản không vượt quá 500 ký tự")
         private String careInstructions;
-        @NotNull(message = "Giá bán không được để trống")
+        @DecimalMin(value = "0", message = "Giá bán không được âm")
+        @DecimalMax(value = "100000000", message = "Giá bán không vượt quá 100.000.000đ")
         private BigDecimal price;
+        @Min(value = 0, message = "% giảm giá không được âm")
+        @Max(value = 90, message = "% giảm giá tối đa là 90%")
         private Integer discountPercent;
         private Boolean isNew;
         private Boolean isBestSeller;
+        @Size(max = 25, message = "Mã SKU gốc không vượt quá 25 ký tự")
+        @Pattern(regexp = "^$|^[A-Za-z0-9_-]+$", message = "Mã SKU gốc chỉ chứa chữ không dấu, số, dấu gạch ngang hoặc gạch dưới")
         private String sku;
+        @Min(value = 0, message = "Số lượng tồn kho không được âm")
+        @Max(value = 10000, message = "Số lượng tồn kho tối đa là 10.000")
         private Integer stock;
         @NotBlank(message = "Danh mục không được để trống")
         private String category;
+        @Size(max = 50, message = "Nhãn hiệu không vượt quá 50 ký tự")
         private String brand;
         private List<String> images;
         private Map<String, List<String>> colorImages;
         private List<AdminOptionDto> options;
+        @Valid
         private List<AdminVariantPayloadDto> variants;
         private String status;
 
@@ -273,6 +309,7 @@ public class CatalogDtos {
         private int rating;
 
         @NotBlank(message = "Nội dung đánh giá không được để trống")
+        @Size(min = 5, max = 500, message = "Nội dung đánh giá phải từ 5 đến 500 ký tự")
         private String comment;
     }
 

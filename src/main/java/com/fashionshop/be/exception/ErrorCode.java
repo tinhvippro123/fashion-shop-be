@@ -17,6 +17,7 @@ public enum ErrorCode {
     USER_NOT_FOUND("Người dùng không tồn tại"),
     EMAIL_ALREADY_EXISTS("Email này đã được sử dụng"),
     CURRENT_PASSWORD_INCORRECT("Mật khẩu hiện tại không chính xác"),
+    NEW_PASSWORD_SAME_AS_OLD("Mật khẩu mới không được trùng mật khẩu hiện tại"),
     INVALID_CREDENTIALS("Email hoặc mật khẩu không chính xác"),
     ACCOUNT_LOCKED("Tài khoản của bạn đã bị khóa"),
     OTP_EXPIRED("Mã OTP đã hết hạn"),
@@ -26,6 +27,7 @@ public enum ErrorCode {
     GOOGLE_EMAIL_NOT_FOUND("Không thể lấy địa chỉ email từ tài khoản Google"),
     ADDRESS_NOT_FOUND("Không tìm thấy địa chỉ"),
     ADDRESS_DETAIL_EMPTY("Địa chỉ chi tiết không được để trống"),
+    INVALID_BIRTH_DATE("Ngày sinh không hợp lệ (độ tuổi hợp lệ từ 13 đến 100 tuổi)"),
 
     // --- Danh mục & Thuộc tính (Category & Attributes) ---
     CATEGORY_NOT_FOUND("Danh mục không tồn tại"),
@@ -45,6 +47,7 @@ public enum ErrorCode {
     PRODUCT_NOT_FOUND("Sản phẩm không tồn tại"),
     INVALID_PRODUCT_SLUG("Đường dẫn sản phẩm không hợp lệ"),
     PRODUCT_STOPPED_BUSINESS("Sản phẩm hiện đã ngừng kinh doanh"),
+    PRODUCT_PRICE_REQUIRED("Giá bán niêm yết tối thiểu là 1.000đ khi đăng bán. Nếu chưa có giá, vui lòng chọn 'Lưu nháp'."),
     PRODUCT_IMAGES_REQUIRED("Sản phẩm đăng bán phải có ít nhất 1 hình ảnh. Nếu chưa có ảnh, vui lòng chọn 'Lưu nháp'."),
     PRODUCT_VARIANTS_REQUIRED("Sản phẩm đăng bán phải có ít nhất 1 biến thể (Màu sắc / Kích cỡ). Nếu chưa thiết lập biến thể, vui lòng chọn 'Lưu nháp'."),
     PRODUCT_COLOR_IMAGES_REQUIRED("Mỗi màu sắc của sản phẩm đăng bán phải có ít nhất 1 hình ảnh riêng. Nếu chưa đủ ảnh, vui lòng chọn 'Lưu nháp'."),

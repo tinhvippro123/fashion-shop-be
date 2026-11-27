@@ -4,6 +4,8 @@ import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.CatalogService;
+import com.fashionshop.be.service.ReviewService;
+import com.fashionshop.be.service.VoucherQueryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +25,8 @@ import java.util.List;
 public class CatalogController {
 
     private final CatalogService catalogService;
+    private final ReviewService reviewService;
+    private final VoucherQueryService voucherQueryService;
 
     @GetMapping("/categories")
     public ApiResponse<List<CatalogDtos.CategoryDto>> getCategories() {
@@ -65,12 +69,12 @@ public class CatalogController {
 
     @GetMapping("/products/{id}/reviews")
     public ApiResponse<List<CatalogDtos.ReviewDto>> getProductReviews(@PathVariable Long id) {
-        return ApiResponse.ok(catalogService.getProductReviews(id));
+        return ApiResponse.ok(reviewService.getProductReviews(id));
     }
 
     @GetMapping("/products/{id}/review-eligibility")
     public ApiResponse<CatalogDtos.ReviewEligibilityDto> getReviewEligibility(@PathVariable Long id) {
-        return ApiResponse.ok(catalogService.getReviewEligibility(id));
+        return ApiResponse.ok(reviewService.getReviewEligibility(id));
     }
 
     @PostMapping("/products/{id}/reviews")
@@ -78,19 +82,19 @@ public class CatalogController {
             @PathVariable Long id,
             @Valid @RequestBody CatalogDtos.CreateReviewRequest request
     ) {
-        return ApiResponse.ok("Gửi đánh giá sản phẩm thành công", catalogService.addProductReview(id, request));
+        return ApiResponse.ok("Gửi đánh giá sản phẩm thành công", reviewService.addProductReview(id, request));
     }
 
     @GetMapping("/vouchers/active")
     public ApiResponse<List<OrderDtos.VoucherDto>> getActiveVouchers() {
-        return ApiResponse.ok(catalogService.getActiveVouchers());
+        return ApiResponse.ok(voucherQueryService.getActiveVouchers());
     }
 
     @PostMapping("/vouchers/validate")
     public ApiResponse<OrderDtos.ValidateVoucherResponse> validateVoucher(
             @Valid @RequestBody OrderDtos.ValidateVoucherRequest request
     ) {
-        return ApiResponse.ok("Áp dụng mã giảm giá thành công", catalogService.validateVoucher(request));
+        return ApiResponse.ok("Áp dụng mã giảm giá thành công", voucherQueryService.validateVoucher(request));
     }
 }
 

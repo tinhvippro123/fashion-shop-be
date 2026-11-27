@@ -6,18 +6,26 @@ import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.enums.DiscountType;
 import com.fashionshop.be.domain.enums.OrderStatus;
+import com.fashionshop.be.domain.enums.PaymentMethod;
+import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
 import com.fashionshop.be.pattern.discount.FixedAmountDiscountStrategy;
 import com.fashionshop.be.pattern.discount.PercentageDiscountStrategy;
+import com.fashionshop.be.pattern.payment.BankTransferPaymentStrategy;
+import com.fashionshop.be.pattern.payment.CodPaymentStrategy;
+import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
+import com.fashionshop.be.service.SlugUtils;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OopDomainAndPatternTest {
@@ -46,6 +54,11 @@ class OopDomainAndPatternTest {
         // Restore 3 units on order cancellation -> stock = 18
         variant.restoreStock(3);
         assertEquals(18, variant.getStock());
+
+        // Encapsulated costPrice validation
+        assertThrows(BusinessException.class, () -> variant.updateCostPrice(new BigDecimal("-1")));
+        variant.updateCostPrice(new BigDecimal("650000"));
+        assertEquals(0, new BigDecimal("650000").compareTo(variant.getCostPrice()));
     }
 
     @Test
@@ -67,7 +80,6 @@ class OopDomainAndPatternTest {
                 .build();
 
         DiscountStrategy pctStrategy = factory.getStrategy(percentVoucher.getDiscountType());
-        // 10% of 1,200,000 is 120,000 -> capped at 80,000
         BigDecimal pctDiscount = pctStrategy.calculateDiscount(new BigDecimal("1200000"), percentVoucher);
         assertEquals(0, new BigDecimal("80000").compareTo(pctDiscount));
 
@@ -96,12 +108,13 @@ class OopDomainAndPatternTest {
     }
 
     @Test
-    void orderDomainShouldEncapsulateTotalsAndStateTransitions() {
+    void orderDomainAndPaymentStrategiesShouldEncapsulateLifecycleAndConfirmations() {
         Order order = Order.builder()
                 .orderCode("ORD-2026-0001")
                 .recipientName("Nguyễn Văn A")
                 .recipientPhone("0901234567")
                 .shippingAddress("123 Lê Lợi, Q.1, TP.HCM")
+                .paymentMethod(PaymentMethod.VNPAY)
                 .build();
 
         order.addItem(OrderItem.builder()
@@ -117,12 +130,30 @@ class OopDomainAndPatternTest {
         order.recalculateTotals(new BigDecimal("30000"), new BigDecimal("80000"));
         assertEquals(0, new BigDecimal("1150000").compareTo(order.getTotalAmount()));
 
-        order.transitionTo(OrderStatus.PROCESSING, null);
+        // Encapsulated online payment confirmation updates paymentStatus, status AND confirmedAt
+        order.confirmOnlinePayment();
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
+        assertEquals(OrderStatus.PROCESSING, order.getStatus());
+        assertNotNull(order.getConfirmedAt());
+
         order.transitionTo(OrderStatus.SHIPPING, null);
         order.transitionTo(OrderStatus.COMPLETED, null);
 
         // Terminal state cannot be cancelled
         assertThrows(BusinessException.class, () -> order.transitionTo(OrderStatus.CANCELLED, "Đổi ý"));
+
+        PaymentStrategyFactory paymentFactory = new PaymentStrategyFactory(
+                new CodPaymentStrategy(),
+                new BankTransferPaymentStrategy()
+        );
+        assertNull(paymentFactory.getStrategy(PaymentMethod.COD).initiatePayment(order, "127.0.0.1"));
+        assertNull(paymentFactory.getStrategy(PaymentMethod.BANK_TRANSFER).initiatePayment(order, "127.0.0.1"));
+    }
+
+    @Test
+    void skuNormalizerShouldStripVietnameseAccentsSafely() {
+        assertEquals("41M8939-DEN-S", SlugUtils.toSkuCode("41M8939-Đen-S"));
+        assertEquals("LX-01-DO-DO-XL", SlugUtils.toSkuCode("LX-01-Đỏ đô-XL"));
+        assertEquals("ASM-01-NAU-SOCOLA-M", SlugUtils.toSkuCode("ASM-01 - Nâu socola - M"));
     }
 }
-

@@ -155,15 +155,15 @@ public class CartService {
                 CartItem existing = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variant.getId())
                         .orElse(null);
 
-                int maxStock = variant.getStock();
+                int maxQty = Math.min(50, variant.getStock());
                 if (existing != null) {
-                    existing.setQuantity(Math.min(maxStock, Math.max(existing.getQuantity(), syncItem.getQuantity())));
+                    existing.setQuantity(Math.min(maxQty, Math.max(existing.getQuantity(), syncItem.getQuantity())));
                     cartItemRepository.save(existing);
                 } else {
                     CartItem newItem = CartItem.builder()
                             .cart(cart)
                             .variant(variant)
-                            .quantity(Math.min(maxStock, syncItem.getQuantity()))
+                            .quantity(Math.min(maxQty, syncItem.getQuantity()))
                             .build();
                     cart.addItem(newItem);
                     cartItemRepository.save(newItem);

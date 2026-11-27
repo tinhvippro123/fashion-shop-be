@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -34,6 +35,7 @@ public class StockImport extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String note;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "total_cost", nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal totalCost = BigDecimal.ZERO;

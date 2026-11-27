@@ -7,14 +7,18 @@ Backend RESTful API xây dựng bằng **Java 21 LTS**, **Spring Boot 4**, **Gra
 1. **Tính Trừu tượng (`Abstraction`) & Kế thừa (`Inheritance`):**
    - `BaseEntity` (`@MappedSuperclass`): Lớp cơ sở trừu tượng dùng chung `id`, `createdAt`, `updatedAt` cho toàn bộ 16 thực thể nghiệp vụ.
    - `DiscountStrategy`: Interface trừu tượng hóa thuật toán tính khuyến mãi.
-2. **Tính Đóng gói (`Encapsulation` - Rich Domain Model):**
-   - `ProductVariant`: Đóng gói trực tiếp nghiệp vụ kho `importStock(qty, unitCost)` (cộng tồn kho & tính giá vốn bình quân gia quyền), `deductStock(qty)` (kiểm tra & trừ tồn kho khi đặt hàng), `restoreStock(qty)` (hoàn kho khi hủy đơn).
-   - `Voucher`: Đóng gói kiểm tra điều kiện áp dụng (`validateApplicable`) và vòng đời mã giảm giá (`consumeUsage`, `startNow`, `endEarly`, `cancel`).
-   - `Order`: Đóng gói tính toán tổng tiền (`recalculateTotals`) và chuyển trạng thái hợp lệ (`transitionTo`).
-3. **Tính Đa hình (`Polymorphism`) & 3 Design Patterns:**
-   - **Strategy Pattern:** `PercentageDiscountStrategy` & `FixedAmountDiscountStrategy` cùng thực thi `DiscountStrategy`.
-   - **Factory Pattern:** `DiscountStrategyFactory` cấp phát đúng chiến lược giảm giá theo `DiscountType`.
+2. **Tính Đóng gói chặt chẽ (`Encapsulation` - Rich Domain Model & Khóa `@Setter(AccessLevel.NONE)`):**
+   - `ProductVariant`: Khóa setter trực tiếp trên `stock` và `costPrice`, bắt buộc mọi biến động đi qua phương thức nghiệp vụ `importStock(qty, unitCost)` (cộng tồn kho & tính giá vốn bình quân gia quyền), `deductStock(qty)`, `restoreStock(qty)`, `updateCostPrice(cost)`.
+   - `Voucher`: Khóa setter trên `usedCount` & `status`, đóng gói kiểm tra điều kiện áp dụng (`validateApplicable`) và vòng đời mã giảm giá (`consumeUsage`, `restoreUsage`, `refreshLifecycleStatus`, `startNow`, `endEarly`, `cancel`).
+   - `Order`: Khóa setter trên `status`, `paymentStatus`, `totalAmount` và các mốc thời gian; đóng gói tính toán tổng tiền (`recalculateTotals`), xác nhận thanh toán trực tuyến (`confirmOnlinePayment`) và chuyển trạng thái hợp lệ (`transitionTo`).
+   - `StockImport`: Khóa setter trên `totalCost`, tự động cộng dồn qua `addItem()`.
+3. **Tính Đa hình (`Polymorphism`), SOLID (SRP, OCP, DIP) & Design Patterns:**
+   - **Strategy + Factory Pattern (Chuẩn Open/Closed Principle):**
+     - `DiscountStrategy` (`PercentageDiscountStrategy`, `FixedAmountDiscountStrategy`) được tự động đăng ký qua `List<DiscountStrategy>` trong `DiscountStrategyFactory`.
+     - `PaymentStrategy` (`CodPaymentStrategy`, `BankTransferPaymentStrategy`, `VnPayPaymentStrategy`) điều phối đa hình qua `PaymentStrategyFactory`.
    - **State Pattern (State Machine):** `OrderStatus` kiểm soát chặt chẽ chuyển đổi trạng thái đơn hàng (`PENDING` → `PROCESSING` → `SHIPPING` → `COMPLETED` / `CANCELLED`).
+   - **Composite Pattern:** `Category` tổ chức cây danh mục đa cấp cha – con đệ quy.
+   - **Single Responsibility Principle (SRP):** Tách biệt rõ `CatalogService`, `ReviewService`, `VoucherQueryService`, `CatalogMapper` và `ColorHexResolver`.
 
 ## 2. Tài khoản Mẫu (Tự động khởi tạo bởi `DataInitializer`)
 

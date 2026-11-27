@@ -2,11 +2,16 @@ package com.fashionshop.be.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -50,16 +55,30 @@ public class OrderDtos {
     @AllArgsConstructor
     public static class VoucherUpsertRequest {
         @NotBlank(message = "Mã giảm giá không được để trống")
+        @Size(min = 3, max = 20, message = "Mã giảm giá phải từ 3 đến 20 ký tự")
+        @Pattern(regexp = "^[A-Za-z0-9_-]+$", message = "Mã giảm giá chỉ chứa chữ cái, số, dấu gạch dưới hoặc gạch ngang")
         private String code;
+        @Size(max = 80, message = "Tên chương trình không vượt quá 80 ký tự")
         private String name;
         @NotBlank(message = "Loại giảm giá không được để trống")
         private String discountType; // PERCENTAGE or FIXED_AMOUNT
         @NotNull(message = "Giá trị giảm không được để trống")
+        @DecimalMin(value = "1", message = "Giá trị giảm phải lớn hơn 0")
+        @DecimalMax(value = "50000000", message = "Giá trị giảm tối đa 50.000.000đ")
         private BigDecimal discountValue;
+        @DecimalMin(value = "0", message = "Đơn tối thiểu không được âm")
+        @DecimalMax(value = "100000000", message = "Đơn tối thiểu không vượt quá 100.000.000đ")
         private BigDecimal minOrderValue;
+        @DecimalMin(value = "0", message = "Mức giảm tối đa không được âm")
+        @DecimalMax(value = "50000000", message = "Mức giảm tối đa không vượt quá 50.000.000đ")
         private BigDecimal maxDiscountAmount;
+        @NotNull(message = "Vui lòng chọn ngày bắt đầu")
         private LocalDateTime startDate;
+        @NotNull(message = "Vui lòng chọn ngày kết thúc")
         private LocalDateTime endDate;
+        @NotNull(message = "Vui lòng nhập số lượt sử dụng")
+        @Min(value = 1, message = "Số lượt sử dụng tối thiểu là 1")
+        @Max(value = 100000, message = "Số lượt sử dụng tối đa là 100.000")
         private Integer usageLimit;
     }
 
@@ -70,6 +89,7 @@ public class OrderDtos {
         @NotBlank(message = "Vui lòng nhập mã giảm giá")
         private String code;
         @NotNull(message = "Tổng tiền đơn hàng không hợp lệ")
+        @DecimalMin(value = "0", message = "Tổng tiền đơn hàng không được âm")
         private BigDecimal subtotal;
     }
 
@@ -93,6 +113,7 @@ public class OrderDtos {
         private Long variantId;
 
         @Min(value = 1, message = "Số lượng tối thiểu là 1")
+        @Max(value = 50, message = "Số lượng tối đa cho mỗi sản phẩm là 50")
         private int quantity;
     }
 
@@ -101,19 +122,26 @@ public class OrderDtos {
     @AllArgsConstructor
     public static class CreateOrderRequest {
         @NotBlank(message = "Họ tên người nhận không được để trống")
+        @Size(min = 2, max = 40, message = "Họ tên người nhận phải từ 2 đến 40 ký tự")
+        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ tên người nhận chỉ được chứa chữ cái và khoảng trắng")
         private String recipientName;
 
         @NotBlank(message = "Số điện thoại người nhận không được để trống")
-        @Pattern(regexp = "^(0|\\+84)[35789]\\d{8}$", message = "Số điện thoại người nhận không hợp lệ (gồm 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09)")
+        @Pattern(regexp = "^0[35789]\\d{8}$", message = "Số điện thoại người nhận phải gồm đúng 10 chữ số (đầu số 03, 05, 07, 08 hoặc 09)")
         private String recipientPhone;
 
+        @Email(regexp = "^$|^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", message = "Email người nhận không đúng định dạng")
+        @Size(max = 100, message = "Email không vượt quá 100 ký tự")
         private String recipientEmail;
 
         @NotBlank(message = "Địa chỉ giao hàng không được để trống")
+        @Size(min = 10, max = 250, message = "Địa chỉ giao hàng phải từ 10 đến 250 ký tự")
         private String shippingAddress;
 
-        private String paymentMethod; // COD, BANK_TRANSFER, MOMO
+        private String paymentMethod; // COD, VNPAY
+        @Size(max = 20, message = "Mã giảm giá không vượt quá 20 ký tự")
         private String voucherCode;
+        @Size(max = 300, message = "Ghi chú không vượt quá 300 ký tự")
         private String note;
 
         @NotEmpty(message = "Giỏ hàng không được trống")
@@ -205,7 +233,6 @@ public class OrderDtos {
         private String paymentStatus;
         private String paymentMethod;
         private String payment;
-        private String paymentBg;
         private String paymentUrl;
         private String total;
         private BigDecimal subtotal;
@@ -227,6 +254,7 @@ public class OrderDtos {
     public static class UpdateOrderStatusRequest {
         @NotBlank(message = "Trạng thái mới không được để trống")
         private String status;
+        @Size(max = 300, message = "Lý do không vượt quá 300 ký tự")
         private String reason;
     }
 }

@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -56,10 +57,12 @@ public class Voucher extends BaseEntity {
     @Column(name = "usage_limit")
     private Integer usageLimit;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "used_count", nullable = false)
     @Builder.Default
     private int usedCount = 0;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     @Builder.Default
@@ -123,6 +126,21 @@ public class Voucher extends BaseEntity {
 
     public void cancel() {
         this.status = VoucherStatus.CANCELLED;
+    }
+
+    public void refreshLifecycleStatus(LocalDateTime now) {
+        if (this.status == VoucherStatus.CANCELLED) {
+            return;
+        }
+        LocalDateTime checkTime = now != null ? now : LocalDateTime.now();
+        if ((this.endDate != null && checkTime.isAfter(this.endDate))
+                || (this.usageLimit != null && this.usedCount >= this.usageLimit)) {
+            this.status = VoucherStatus.EXPIRED;
+        } else if (this.startDate != null && checkTime.isBefore(this.startDate)) {
+            this.status = VoucherStatus.SCHEDULED;
+        } else {
+            this.status = VoucherStatus.ACTIVE;
+        }
     }
 }
 

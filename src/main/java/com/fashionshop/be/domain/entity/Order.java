@@ -16,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -60,23 +61,28 @@ public class Order extends BaseEntity {
     @Builder.Default
     private PaymentMethod paymentMethod = PaymentMethod.COD;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", nullable = false, length = 30)
     @Builder.Default
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
+    @Setter(AccessLevel.NONE)
     @Column(nullable = false, precision = 14, scale = 2)
     @Builder.Default
     private BigDecimal subtotal = BigDecimal.ZERO;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2)
     @Builder.Default
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "shipping_fee", nullable = false, precision = 14, scale = 2)
     @Builder.Default
     private BigDecimal shippingFee = BigDecimal.ZERO;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
     @Builder.Default
     private BigDecimal totalAmount = BigDecimal.ZERO;
@@ -84,6 +90,7 @@ public class Order extends BaseEntity {
     @Column(name = "voucher_code", length = 50)
     private String voucherCode;
 
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     @Builder.Default
@@ -92,18 +99,23 @@ public class Order extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String note;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_at")
     private LocalDateTime confirmedAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "shipping_at")
     private LocalDateTime shippingAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
@@ -126,6 +138,13 @@ public class Order extends BaseEntity {
 
         BigDecimal rawTotal = this.subtotal.add(this.shippingFee).subtract(this.discountAmount);
         this.totalAmount = rawTotal.max(BigDecimal.ZERO);
+    }
+
+    public void confirmOnlinePayment() {
+        this.paymentStatus = PaymentStatus.PAID;
+        if (this.status == OrderStatus.PENDING) {
+            transitionTo(OrderStatus.PROCESSING, null);
+        }
     }
 
     public void transitionTo(OrderStatus nextStatus, String reason) {

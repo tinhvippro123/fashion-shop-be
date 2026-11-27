@@ -54,6 +54,7 @@ public class AccountService {
             user.setGender(AuthService.normalizeGender(request.getGender()));
         }
         if (request.getDateOfBirth() != null) {
+            AuthService.validateBirthDate(request.getDateOfBirth());
             user.setDateOfBirth(request.getDateOfBirth());
         }
         if (request.getAvatarUrl() != null) {
@@ -67,6 +68,9 @@ public class AccountService {
         User user = securityUtils.getCurrentUserRequired();
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.NEW_PASSWORD_SAME_AS_OLD);
         }
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);

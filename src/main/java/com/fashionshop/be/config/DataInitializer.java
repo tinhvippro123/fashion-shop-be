@@ -681,10 +681,9 @@ public class DataInitializer implements CommandLineRunner {
                                 : new BigDecimal("450000"));
 
                     if (v.getStock() <= 0) {
-                        v.setStock(qty);
-                    }
-                    if (v.getCostPrice() == null || v.getCostPrice().compareTo(BigDecimal.ZERO) <= 0) {
-                        v.setCostPrice(cost);
+                        v.importStock(qty, cost);
+                    } else if (v.getCostPrice() == null || v.getCostPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                        v.updateCostPrice(cost);
                     }
                     productVariantRepository.save(v);
 

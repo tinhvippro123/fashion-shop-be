@@ -38,7 +38,7 @@ public class AdminManagementService {
     private final UserAddressRepository userAddressRepository;
     private final OrderRepository orderRepository;
     private final ReviewRepository reviewRepository;
-    private final CatalogService catalogService;
+    private final CatalogMapper catalogMapper;
 
     // ================== VOUCHERS ==================
 
@@ -46,7 +46,7 @@ public class AdminManagementService {
     public List<OrderDtos.VoucherDto> getAllVouchers() {
         return voucherRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(CatalogService::toVoucherDto)
+                .map(CatalogMapper::toVoucherDto)
                 .toList();
     }
 
@@ -82,7 +82,7 @@ public class AdminManagementService {
                 .status(initialStatus)
                 .build();
 
-        return CatalogService.toVoucherDto(voucherRepository.save(voucher));
+        return CatalogMapper.toVoucherDto(voucherRepository.save(voucher));
     }
 
     @Transactional
@@ -116,19 +116,9 @@ public class AdminManagementService {
         if (request.getEndDate() != null) voucher.setEndDate(request.getEndDate());
         voucher.setUsageLimit(request.getUsageLimit());
 
-        if (voucher.getStatus() != VoucherStatus.CANCELLED) {
-            LocalDateTime now = LocalDateTime.now();
-            if ((voucher.getEndDate() != null && now.isAfter(voucher.getEndDate()))
-                    || (voucher.getUsageLimit() != null && voucher.getUsedCount() >= voucher.getUsageLimit())) {
-                voucher.setStatus(VoucherStatus.EXPIRED);
-            } else if (voucher.getStartDate() != null && now.isBefore(voucher.getStartDate())) {
-                voucher.setStatus(VoucherStatus.SCHEDULED);
-            } else {
-                voucher.setStatus(VoucherStatus.ACTIVE);
-            }
-        }
+        voucher.refreshLifecycleStatus(LocalDateTime.now());
 
-        return CatalogService.toVoucherDto(voucherRepository.save(voucher));
+        return CatalogMapper.toVoucherDto(voucherRepository.save(voucher));
     }
 
     private DiscountType parseDiscountType(String raw) {
@@ -146,8 +136,20 @@ public class AdminManagementService {
         if (request.getDiscountValue() == null || request.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
         }
-        if (type == DiscountType.PERCENTAGE && request.getDiscountValue().compareTo(new BigDecimal("100")) > 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        if (type == DiscountType.PERCENTAGE) {
+            if (request.getDiscountValue().compareTo(new BigDecimal("100")) > 0) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
+            if (request.getMaxDiscountAmount() != null
+                    && (request.getMaxDiscountAmount().compareTo(new BigDecimal("1000")) < 0
+                    || request.getMaxDiscountAmount().compareTo(new BigDecimal("50000000")) > 0)) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
+        } else if (type == DiscountType.FIXED_AMOUNT) {
+            if (request.getDiscountValue().compareTo(new BigDecimal("1000")) < 0
+                    || request.getDiscountValue().compareTo(new BigDecimal("50000000")) > 0) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
         }
     }
 
@@ -161,7 +163,7 @@ public class AdminManagementService {
             case "CANCEL" -> voucher.cancel();
             default -> throw new BusinessException(ErrorCode.INVALID_KEY);
         }
-        return CatalogService.toVoucherDto(voucherRepository.save(voucher));
+        return CatalogMapper.toVoucherDto(voucherRepository.save(voucher));
     }
 
     // ================== CUSTOMERS ==================
@@ -253,7 +255,7 @@ public class AdminManagementService {
     public List<CatalogDtos.ReviewDto> getAllReviews() {
         return reviewRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(catalogService::toReviewDto)
+                .map(catalogMapper::toReviewDto)
                 .toList();
     }
 
@@ -262,7 +264,7 @@ public class AdminManagementService {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
         review.setAdminReply(reply.trim());
-        return catalogService.toReviewDto(reviewRepository.save(review));
+        return catalogMapper.toReviewDto(reviewRepository.save(review));
     }
 
     @Transactional
@@ -270,7 +272,7 @@ public class AdminManagementService {
         Review review = reviewRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.REVIEW_NOT_FOUND));
         review.setVisible(!review.isVisible());
-        return catalogService.toReviewDto(reviewRepository.save(review));
+        return catalogMapper.toReviewDto(reviewRepository.save(review));
     }
 
     @Transactional

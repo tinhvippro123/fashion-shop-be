@@ -1,6 +1,7 @@
 package com.fashionshop.be.pattern.discount;
 
 import com.fashionshop.be.domain.entity.Voucher;
+import com.fashionshop.be.domain.enums.DiscountType;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -8,6 +9,11 @@ import java.math.RoundingMode;
 
 @Component
 public class PercentageDiscountStrategy implements DiscountStrategy {
+
+    @Override
+    public DiscountType getSupportedType() {
+        return DiscountType.PERCENTAGE;
+    }
 
     @Override
     public BigDecimal calculateDiscount(BigDecimal orderSubtotal, Voucher voucher) {

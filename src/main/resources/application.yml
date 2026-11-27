@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: fashion-be
+  jackson:
+    time-zone: Asia/Ho_Chi_Minh
   datasource:
     url: jdbc:h2:file:./data/fashiondb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE
     driver-class-name: org.h2.Driver

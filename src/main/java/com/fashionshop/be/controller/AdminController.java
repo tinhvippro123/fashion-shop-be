@@ -82,12 +82,12 @@ public class AdminController {
     }
 
     @PostMapping("/colors")
-    public ApiResponse<CatalogDtos.ColorDto> createColor(@RequestBody CatalogDtos.ColorDto dto) {
+    public ApiResponse<CatalogDtos.ColorDto> createColor(@Valid @RequestBody CatalogDtos.ColorDto dto) {
         return ApiResponse.ok("Đã thêm màu sắc thành công", catalogService.createColor(dto));
     }
 
     @PutMapping("/colors/{id}")
-    public ApiResponse<CatalogDtos.ColorDto> updateColor(@PathVariable Long id, @RequestBody CatalogDtos.ColorDto dto) {
+    public ApiResponse<CatalogDtos.ColorDto> updateColor(@PathVariable Long id, @Valid @RequestBody CatalogDtos.ColorDto dto) {
         return ApiResponse.ok("Đã cập nhật màu sắc", catalogService.updateColor(id, dto));
     }
 
@@ -103,12 +103,12 @@ public class AdminController {
     }
 
     @PostMapping("/sizes")
-    public ApiResponse<CatalogDtos.SizeDto> createSize(@RequestBody CatalogDtos.SizeDto dto) {
+    public ApiResponse<CatalogDtos.SizeDto> createSize(@Valid @RequestBody CatalogDtos.SizeDto dto) {
         return ApiResponse.ok("Đã thêm kích thước thành công", catalogService.createSize(dto));
     }
 
     @PutMapping("/sizes/{id}")
-    public ApiResponse<CatalogDtos.SizeDto> updateSize(@PathVariable Long id, @RequestBody CatalogDtos.SizeDto dto) {
+    public ApiResponse<CatalogDtos.SizeDto> updateSize(@PathVariable Long id, @Valid @RequestBody CatalogDtos.SizeDto dto) {
         return ApiResponse.ok("Đã cập nhật kích thước", catalogService.updateSize(id, dto));
     }
 

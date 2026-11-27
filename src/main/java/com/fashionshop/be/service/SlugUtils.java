@@ -30,6 +30,20 @@ public final class SlugUtils {
         return normalized.isBlank() ? "item-" + System.currentTimeMillis() : normalized;
     }
 
+    public static String toSkuCode(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        return Normalizer.normalize(input.trim(), Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .replace('đ', 'D')
+                .replace('Đ', 'D')
+                .toUpperCase(Locale.ROOT)
+                .replaceAll("[^A-Z0-9_-]+", "-")
+                .replaceAll("-{2,}", "-")
+                .replaceAll("(^-|-$)", "");
+    }
+
     public static String normalizeSearchText(String input) {
         if (input == null || input.isBlank()) {
             return "";

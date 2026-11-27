@@ -1,5 +1,6 @@
 package com.fashionshop.be.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -55,6 +56,7 @@ public class CartDtos {
         private Long variantId;
 
         @Min(value = 1, message = "Số lượng phải từ 1 trở lên")
+        @Max(value = 50, message = "Số lượng tối đa cho mỗi sản phẩm là 50")
         private int quantity = 1;
     }
 
@@ -63,6 +65,7 @@ public class CartDtos {
     @AllArgsConstructor
     public static class UpdateCartItemRequest {
         @Min(value = 1, message = "Số lượng phải từ 1 trở lên")
+        @Max(value = 50, message = "Số lượng tối đa cho mỗi sản phẩm là 50")
         private int quantity;
     }
 

@@ -2,10 +2,14 @@ package com.fashionshop.be.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,9 +28,12 @@ public class AdminDtos {
         private Long variantId;
 
         @Min(value = 1, message = "Số lượng nhập phải lớn hơn 0")
+        @Max(value = 10000, message = "Số lượng nhập mỗi dòng tối đa là 10.000")
         private int quantity;
 
         @NotNull(message = "Giá vốn đơn vị không được để trống")
+        @DecimalMin(value = "1000", message = "Giá vốn đơn vị tối thiểu là 1.000đ")
+        @DecimalMax(value = "100000000", message = "Giá vốn đơn vị không vượt quá 100.000.000đ")
         private BigDecimal unitCost;
     }
 
@@ -35,8 +42,10 @@ public class AdminDtos {
     @AllArgsConstructor
     public static class CreateStockImportRequest {
         @NotBlank(message = "Tên nhà cung cấp không được để trống")
+        @Size(min = 2, max = 100, message = "Tên nhà cung cấp phải từ 2 đến 100 ký tự")
         private String supplierName;
 
+        @Size(max = 300, message = "Ghi chú không vượt quá 300 ký tự")
         private String note;
 
         @NotEmpty(message = "Phiếu nhập kho phải có ít nhất 1 mặt hàng")
@@ -132,6 +141,7 @@ public class AdminDtos {
     @AllArgsConstructor
     public static class ReplyTextRequest {
         @NotBlank(message = "Nội dung phản hồi không được để trống")
+        @Size(min = 2, max = 500, message = "Nội dung phản hồi phải từ 2 đến 500 ký tự")
         private String reply;
     }
 

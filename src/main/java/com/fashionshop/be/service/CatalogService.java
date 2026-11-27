@@ -8,17 +8,17 @@ import com.fashionshop.be.domain.entity.ProductImage;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Review;
 import com.fashionshop.be.domain.entity.Size;
+import com.fashionshop.be.domain.entity.StockImport;
+import com.fashionshop.be.domain.entity.StockImportItem;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.enums.OrderStatus;
-import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
-import com.fashionshop.be.pattern.discount.DiscountStrategy;
-import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
+import com.fashionshop.be.repository.CartItemRepository;
 import com.fashionshop.be.repository.CategoryRepository;
 import com.fashionshop.be.repository.ColorRepository;
 import com.fashionshop.be.repository.OrderItemRepository;
@@ -27,16 +27,21 @@ import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.repository.ReviewRepository;
 import com.fashionshop.be.repository.SizeRepository;
-import com.fashionshop.be.repository.VoucherRepository;
+import com.fashionshop.be.repository.StockImportItemRepository;
+import com.fashionshop.be.repository.StockImportRepository;
 import com.fashionshop.be.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -50,115 +55,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CatalogService {
 
-    private static final Map<String, String> DEFAULT_COLOR_HEX = Map.ofEntries(
-            Map.entry("đen", "#111111"),
-            Map.entry("den", "#111111"),
-            Map.entry("black", "#111111"),
-            Map.entry("trắng", "#FFFFFF"),
-            Map.entry("trang", "#FFFFFF"),
-            Map.entry("white", "#FFFFFF"),
-            Map.entry("trắng sữa", "#F5F5F0"),
-            Map.entry("trang sua", "#F5F5F0"),
-            Map.entry("kem", "#FFF4D4"),
-            Map.entry("cream", "#FFF4D4"),
-            Map.entry("be", "#D8C7B0"),
-            Map.entry("beige", "#D8C7B0"),
-            Map.entry("be vàng", "#E6C587"),
-            Map.entry("be vang", "#E6C587"),
-            Map.entry("be sữa", "#EFE5D5"),
-            Map.entry("be sua", "#EFE5D5"),
-            Map.entry("đỏ", "#C92A2A"),
-            Map.entry("do", "#C92A2A"),
-            Map.entry("red", "#C92A2A"),
-            Map.entry("đỏ tươi", "#E02020"),
-            Map.entry("do tuoi", "#E02020"),
-            Map.entry("đỏ đô", "#800020"),
-            Map.entry("do do", "#800020"),
-            Map.entry("đỏ mận", "#5B1E31"),
-            Map.entry("do man", "#5B1E31"),
-            Map.entry("đỏ rượu", "#67162E"),
-            Map.entry("do ruou", "#67162E"),
-            Map.entry("đỏ ruby", "#A61C1C"),
-            Map.entry("do ruby", "#A61C1C"),
-            Map.entry("hồng", "#F2A6B3"),
-            Map.entry("hong", "#F2A6B3"),
-            Map.entry("pink", "#F2A6B3"),
-            Map.entry("hồng phấn", "#FFC0CB"),
-            Map.entry("hong phan", "#FFC0CB"),
-            Map.entry("hồng pastel", "#F9D5DC"),
-            Map.entry("hong pastel", "#F9D5DC"),
-            Map.entry("hồng đất", "#B86B77"),
-            Map.entry("hong dat", "#B86B77"),
-            Map.entry("hồng cánh sen", "#D81B60"),
-            Map.entry("hong canh sen", "#D81B60"),
-            Map.entry("vàng", "#F5C542"),
-            Map.entry("vang", "#F5C542"),
-            Map.entry("yellow", "#F5C542"),
-            Map.entry("vàng chanh", "#F4E04D"),
-            Map.entry("vang chanh", "#F4E04D"),
-            Map.entry("vàng mù tạt", "#E1AD01"),
-            Map.entry("vang mu tat", "#E1AD01"),
-            Map.entry("xanh navy", "#1B365D"),
-            Map.entry("navy", "#1B365D"),
-            Map.entry("xanh tím than", "#232B3E"),
-            Map.entry("xanh tim than", "#232B3E"),
-            Map.entry("tím than", "#3B234A"),
-            Map.entry("tim than", "#3B234A"),
-            Map.entry("xanh đen", "#0F172A"),
-            Map.entry("xanh den", "#0F172A"),
-            Map.entry("xanh dương", "#2563EB"),
-            Map.entry("xanh duong", "#2563EB"),
-            Map.entry("blue", "#2563EB"),
-            Map.entry("xanh coban", "#0047AB"),
-            Map.entry("xanh da trời", "#6BA4FF"),
-            Map.entry("xanh da troi", "#6BA4FF"),
-            Map.entry("xanh baby", "#89CFF0"),
-            Map.entry("xanh rêu", "#4A5D4E"),
-            Map.entry("xanh reu", "#4A5D4E"),
-            Map.entry("xanh lá", "#198754"),
-            Map.entry("xanh la", "#198754"),
-            Map.entry("green", "#198754"),
-            Map.entry("xanh bơ", "#9DB672"),
-            Map.entry("xanh bo", "#9DB672"),
-            Map.entry("xanh mint", "#8FE3D4"),
-            Map.entry("xanh ngọc", "#20B2AA"),
-            Map.entry("xanh ngoc", "#20B2AA"),
-            Map.entry("xanh oliu", "#6B7A40"),
-            Map.entry("xám", "#9CA3AF"),
-            Map.entry("xam", "#9CA3AF"),
-            Map.entry("gray", "#9CA3AF"),
-            Map.entry("grey", "#9CA3AF"),
-            Map.entry("xám nhạt", "#E5E7EB"),
-            Map.entry("xam nhat", "#E5E7EB"),
-            Map.entry("xám đậm", "#374151"),
-            Map.entry("xam dam", "#374151"),
-            Map.entry("ghi", "#6B7280"),
-            Map.entry("nâu", "#6F4E37"),
-            Map.entry("nau", "#6F4E37"),
-            Map.entry("brown", "#6F4E37"),
-            Map.entry("nâu tây", "#A67B5B"),
-            Map.entry("nau tay", "#A67B5B"),
-            Map.entry("nâu bò", "#C17737"),
-            Map.entry("nau bo", "#C17737"),
-            Map.entry("nâu socola", "#382216"),
-            Map.entry("nau socola", "#382216"),
-            Map.entry("nâu cà phê", "#4A3728"),
-            Map.entry("nau ca phe", "#4A3728"),
-            Map.entry("cam", "#FD7E14"),
-            Map.entry("orange", "#FD7E14"),
-            Map.entry("cam cháy", "#BF4611"),
-            Map.entry("cam chay", "#BF4611"),
-            Map.entry("cam đất", "#CF6943"),
-            Map.entry("cam dat", "#CF6943"),
-            Map.entry("cam san hô", "#FF7F66"),
-            Map.entry("cam san ho", "#FF7F66"),
-            Map.entry("tím", "#7952B3"),
-            Map.entry("tim", "#7952B3"),
-            Map.entry("purple", "#7952B3"),
-            Map.entry("tím pastel", "#C3B1E1"),
-            Map.entry("tím huế", "#581845")
-    );
-
     private final CategoryRepository categoryRepository;
     private final ColorRepository colorRepository;
     private final SizeRepository sizeRepository;
@@ -166,9 +62,14 @@ public class CatalogService {
     private final ProductColorRepository productColorRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ReviewRepository reviewRepository;
-    private final VoucherRepository voucherRepository;
     private final OrderItemRepository orderItemRepository;
-    private final DiscountStrategyFactory discountStrategyFactory;
+    private final StockImportRepository stockImportRepository;
+    private final StockImportItemRepository stockImportItemRepository;
+    private final CartItemRepository cartItemRepository;
+    private final ColorHexResolver colorHexResolver;
+    private final CatalogMapper catalogMapper;
+    private final ReviewService reviewService;
+    private final VoucherQueryService voucherQueryService;
     private final SecurityUtils securityUtils;
 
     @Transactional(readOnly = true)
@@ -176,7 +77,7 @@ public class CatalogService {
         return categoryRepository.findByParentIsNullOrderByIdAsc()
                 .stream()
                 .filter(Category::isActive)
-                .map(this::toCategoryTreeDto)
+                .map(catalogMapper::toCategoryTreeDto)
                 .toList();
     }
 
@@ -184,19 +85,7 @@ public class CatalogService {
     public List<CatalogDtos.CategoryDto> getAllCategoriesFlat() {
         return categoryRepository.findAllByOrderByIdAsc()
                 .stream()
-                .map(c -> CatalogDtos.CategoryDto.builder()
-                        .id(String.valueOf(c.getId()))
-                        .numericId(c.getId())
-                        .parentId(c.getParent() == null ? null : c.getParent().getId())
-                        .parentName(c.getParent() == null ? null : c.getParent().getName())
-                        .name(c.getName())
-                        .slug(c.getSlug())
-                        .description(c.getDescription())
-                        .productCount(productRepository.countByCategoryId(c.getId()))
-                        .isActive(c.isActive())
-                        .status(c.isActive() ? "Hoạt động" : "Ẩn")
-                        .children(List.of())
-                        .build())
+                .map(catalogMapper::toCategoryFlatDto)
                 .toList();
     }
 
@@ -218,7 +107,7 @@ public class CatalogService {
         }
         String hex = (dto.getHexCode() != null && !dto.getHexCode().isBlank())
                 ? dto.getHexCode().trim()
-                : resolveColorHex(trimmed);
+                : colorHexResolver.resolveColorHex(trimmed);
 
         Color color = colorRepository.save(Color.builder()
                 .name(trimmed)
@@ -400,35 +289,32 @@ public class CatalogService {
                     String normCat = p.getCategory() != null ? SlugUtils.normalizeSearchText(p.getCategory().getName()) : "";
                     String normSku = p.getSkuPrefix() != null ? p.getSkuPrefix().toLowerCase(Locale.ROOT) : "";
 
-                    // 1. Khớp cụm từ chính xác trong Tên sản phẩm, Tên danh mục hoặc Mã SKU
                     if (normName.contains(normKw) || normCat.contains(normKw) || normSku.contains(normKw)) {
                         return true;
                     }
 
-                    // 2. Nếu từ khóa gồm nhiều từ (VD: "áo sơ mi trắng"): Tất cả các từ con phải cùng xuất hiện
                     String[] tokens = normKw.split("\\s+");
                     if (tokens.length > 1) {
                         String combined = normName + " " + normCat;
-                        boolean allTokensMatch = true;
                         for (String token : tokens) {
                             if (!combined.contains(token)) {
-                                allTokensMatch = false;
-                                break;
+                                return false;
                             }
                         }
-                        return allTokensMatch;
+                        return true;
                     }
-
                     return false;
                 })
                 .filter(p -> {
                     if (color == null || color.isBlank()) return true;
                     return p.getProductColors().stream()
+                            .filter(ProductColor::isActive)
                             .anyMatch(pc -> pc.getColor().getName().equalsIgnoreCase(color.trim()));
                 })
                 .filter(p -> {
                     if (size == null || size.isBlank()) return true;
                     return p.getProductColors().stream()
+                            .filter(ProductColor::isActive)
                             .flatMap(pc -> pc.getVariants().stream())
                             .anyMatch(v -> v.getSize().getName().equalsIgnoreCase(size.trim()) && v.getStock() > 0);
                 })
@@ -442,7 +328,7 @@ public class CatalogService {
                     ProductReviewStat stat = reviewStats.get(p.getId());
                     double rating = stat != null ? stat.avgRating : 5.0;
                     int count = stat != null ? stat.reviewCount : 0;
-                    return toProductDto(p, false, rating, count, soldMap.getOrDefault(p.getId(), 0));
+                    return catalogMapper.toProductDto(p, false, rating, count, soldMap.getOrDefault(p.getId(), 0));
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
 
@@ -480,13 +366,7 @@ public class CatalogService {
     }
 
     public static String buildProductSlug(Product p) {
-        if (p == null) return "";
-        String baseSlug = p.getSlug() != null ? p.getSlug().trim() : "";
-        if (p.getSkuPrefix() != null && !p.getSkuPrefix().isBlank()) {
-            String cleanSku = p.getSkuPrefix().trim().toLowerCase().replaceAll("[^a-z0-9_-]", "");
-            return baseSlug + "-ms-" + cleanSku;
-        }
-        return baseSlug;
+        return CatalogMapper.buildProductSlug(p);
     }
 
     @Transactional(readOnly = true)
@@ -496,10 +376,8 @@ public class CatalogService {
         }
         String clean = slug.trim().toLowerCase();
 
-        // 1. Thử tìm chính xác theo slug
         Optional<Product> productOpt = productRepository.findBySlug(clean);
 
-        // 2. Nếu slug có dạng [base-slug]-ms-[sku] (chuẩn định dạng mã sản phẩm)
         if (productOpt.isEmpty() && clean.contains("-ms-")) {
             int msIdx = clean.lastIndexOf("-ms-");
             String baseSlug = clean.substring(0, msIdx);
@@ -511,20 +389,19 @@ public class CatalogService {
             }
         }
 
-        // 3. Nếu vẫn không thấy, thử tìm theo SKU trực tiếp
         if (productOpt.isEmpty()) {
             productOpt = productRepository.findFirstBySkuPrefixIgnoreCase(clean);
         }
 
         Product product = productOpt.orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return toProductDto(product, true);
+        return catalogMapper.toProductDto(product, true);
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.ProductResponseDto getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return toProductDto(product, true);
+        return catalogMapper.toProductDto(product, true);
     }
 
     @Transactional(readOnly = true)
@@ -534,108 +411,27 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ReviewDto> getProductReviews(Long productId) {
-        return reviewRepository.findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(productId)
-                .stream()
-                .map(this::toReviewDto)
-                .toList();
+        return reviewService.getProductReviews(productId);
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.ReviewEligibilityDto getReviewEligibility(Long productId) {
-        Optional<User> userOpt = securityUtils.getCurrentUserOptional();
-        if (userOpt.isEmpty()) {
-            return CatalogDtos.ReviewEligibilityDto.builder()
-                    .canReview(false)
-                    .purchased(false)
-                    .reviewed(false)
-                    .reason("NOT_LOGGED_IN")
-                    .build();
-        }
-        User user = userOpt.get();
-        boolean reviewed = reviewRepository.existsByUserIdAndProductId(user.getId(), productId);
-        if (reviewed) {
-            return CatalogDtos.ReviewEligibilityDto.builder()
-                    .canReview(false)
-                    .purchased(true)
-                    .reviewed(true)
-                    .reason("ALREADY_REVIEWED")
-                    .build();
-        }
-
-        boolean purchased = orderItemRepository.hasUserPurchasedProduct(user.getId(), productId, OrderStatus.COMPLETED);
-        if (!purchased) {
-            return CatalogDtos.ReviewEligibilityDto.builder()
-                    .canReview(false)
-                    .purchased(false)
-                    .reviewed(false)
-                    .reason("NOT_PURCHASED")
-                    .build();
-        }
-
-        return CatalogDtos.ReviewEligibilityDto.builder()
-                .canReview(true)
-                .purchased(true)
-                .reviewed(false)
-                .reason(null)
-                .build();
+        return reviewService.getReviewEligibility(productId);
     }
 
     @Transactional
     public CatalogDtos.ReviewDto addProductReview(Long productId, CatalogDtos.CreateReviewRequest request) {
-        User user = securityUtils.getCurrentUserRequired();
-        Product product = productRepository.findById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-
-        boolean purchased = orderItemRepository.hasUserPurchasedProduct(user.getId(), productId, OrderStatus.COMPLETED);
-        if (!purchased) {
-            throw new BusinessException(ErrorCode.REVIEW_PURCHASE_REQUIRED);
-        }
-
-        boolean reviewed = reviewRepository.existsByUserIdAndProductId(user.getId(), productId);
-        if (reviewed) {
-            throw new BusinessException(ErrorCode.REVIEW_ALREADY_EXISTS);
-        }
-
-        Review review = Review.builder()
-                .user(user)
-                .product(product)
-                .rating(request.getRating())
-                .comment(request.getComment().trim())
-                .isVisible(true)
-                .build();
-
-        return toReviewDto(reviewRepository.save(review));
+        return reviewService.addProductReview(productId, request);
     }
 
     @Transactional(readOnly = true)
     public List<OrderDtos.VoucherDto> getActiveVouchers() {
-        LocalDateTime now = LocalDateTime.now();
-        return voucherRepository.findByStatusOrderByCreatedAtDesc(VoucherStatus.ACTIVE)
-                .stream()
-                .filter(v -> (v.getStartDate() == null || !now.isBefore(v.getStartDate()))
-                        && (v.getEndDate() == null || !now.isAfter(v.getEndDate()))
-                        && (v.getUsageLimit() == null || v.getUsedCount() < v.getUsageLimit()))
-                .map(CatalogService::toVoucherDto)
-                .toList();
+        return voucherQueryService.getActiveVouchers();
     }
 
     @Transactional(readOnly = true)
     public OrderDtos.ValidateVoucherResponse validateVoucher(OrderDtos.ValidateVoucherRequest request) {
-        Voucher voucher = voucherRepository.findByCodeIgnoreCase(request.getCode().trim())
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VOUCHER_NOT_FOUND));
-
-        voucher.validateApplicable(request.getSubtotal(), LocalDateTime.now());
-        DiscountStrategy strategy = discountStrategyFactory.getStrategy(voucher.getDiscountType());
-        BigDecimal discount = strategy.calculateDiscount(request.getSubtotal(), voucher);
-        BigDecimal finalSubtotal = request.getSubtotal().subtract(discount).max(BigDecimal.ZERO);
-
-        return OrderDtos.ValidateVoucherResponse.builder()
-                .code(voucher.getCode())
-                .name(voucher.getName())
-                .discountAmount(discount)
-                .subtotal(request.getSubtotal())
-                .finalSubtotal(finalSubtotal)
-                .build();
+        return voucherQueryService.validateVoucher(request);
     }
 
     @Transactional(readOnly = true)
@@ -648,7 +444,7 @@ public class CatalogService {
                     ProductReviewStat stat = reviewStats.get(p.getId());
                     double rating = stat != null ? stat.avgRating : 5.0;
                     int count = stat != null ? stat.reviewCount : 0;
-                    return toProductDto(p, true, rating, count, soldMap.getOrDefault(p.getId(), 0));
+                    return catalogMapper.toProductDto(p, true, rating, count, soldMap.getOrDefault(p.getId(), 0));
                 })
                 .toList();
     }
@@ -656,6 +452,7 @@ public class CatalogService {
     @Transactional(readOnly = true)
     public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
         return productVariantRepository.findAll().stream()
+                .filter(v -> v.getProductColor() != null && v.getProductColor().isActive())
                 .map(v -> {
                     ProductColor pc = v.getProductColor();
                     Product p = pc.getProduct();
@@ -697,7 +494,7 @@ public class CatalogService {
                 .isActive(request.getIsActive() == null || request.getIsActive())
                 .build();
         Category saved = categoryRepository.save(category);
-        return toCategoryTreeDto(saved);
+        return catalogMapper.toCategoryTreeDto(saved);
     }
 
     @Transactional
@@ -719,7 +516,7 @@ public class CatalogService {
         if (request.getIsActive() != null) {
             category.setActive(request.getIsActive());
         }
-        return toCategoryTreeDto(categoryRepository.save(category));
+        return catalogMapper.toCategoryTreeDto(categoryRepository.save(category));
     }
 
     @Transactional
@@ -735,6 +532,18 @@ public class CatalogService {
         categoryRepository.delete(category);
     }
 
+    private static class PendingInitialStock {
+        final ProductVariant variant;
+        final int quantity;
+        final BigDecimal unitCost;
+
+        PendingInitialStock(ProductVariant variant, int quantity, BigDecimal unitCost) {
+            this.variant = variant;
+            this.quantity = quantity;
+            this.unitCost = unitCost;
+        }
+    }
+
     @Transactional
     public CatalogDtos.ProductResponseDto createAdminProduct(CatalogDtos.AdminProductUpsertRequest request) {
         Category category = resolveCategoryByIdOrSlug(request.getCategory());
@@ -744,8 +553,12 @@ public class CatalogService {
                 : baseSlug;
 
         boolean active = !"draft".equalsIgnoreCase(request.getStatus());
+        BigDecimal resolvedBasePrice = request.getPrice() == null ? BigDecimal.ZERO : request.getPrice();
 
         if (active) {
+            if (resolvedBasePrice.compareTo(new BigDecimal("1000")) < 0) {
+                throw new BusinessException(ErrorCode.PRODUCT_PRICE_REQUIRED);
+            }
             boolean hasImages = (request.getImages() != null && !request.getImages().isEmpty()) ||
                     (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
             if (!hasImages) {
@@ -761,15 +574,18 @@ public class CatalogService {
         int discountPercent = request.getDiscountPercent() == null
                 ? 0
                 : Math.min(100, Math.max(0, request.getDiscountPercent()));
+        String sanitizedPrefix = SlugUtils.toSkuCode(request.getSku());
+        if (sanitizedPrefix.isBlank()) {
+            sanitizedPrefix = "LX-" + (10000 + (System.currentTimeMillis() % 90000));
+        }
+
         Product product = Product.builder()
                 .category(category)
                 .name(request.getName().trim())
                 .slug(slug)
-                .skuPrefix((request.getSku() == null || request.getSku().isBlank())
-                        ? "LUXE-" + (System.currentTimeMillis() % 100000)
-                        : request.getSku().trim())
+                .skuPrefix(sanitizedPrefix)
                 .brand((request.getBrand() == null || request.getBrand().isBlank()) ? "LUXE" : request.getBrand().trim())
-                .basePrice(request.getPrice())
+                .basePrice(resolvedBasePrice)
                 .discountPercent(discountPercent)
                 .description(request.getDescription())
                 .material(request.getMaterial())
@@ -779,12 +595,54 @@ public class CatalogService {
                 .isActive(active)
                 .build();
 
-        populateColorsAndVariants(product, request);
+        List<PendingInitialStock> initialStocks = populateColorsAndVariants(product, request, resolvedBasePrice);
         if (active) {
             validateActiveColorsHaveImages(product);
         }
         Product saved = productRepository.save(product);
-        return toProductDto(saved, true);
+        recordInitialStockImportIfNeeded(saved, initialStocks);
+        return catalogMapper.toProductDto(saved, true);
+    }
+
+    private void recordInitialStockImportIfNeeded(Product savedProduct, List<PendingInitialStock> initialStocks) {
+        if (initialStocks == null || initialStocks.isEmpty()) {
+            return;
+        }
+        List<PendingInitialStock> nonZero = initialStocks.stream()
+                .filter(item -> item.quantity > 0)
+                .toList();
+        if (nonZero.isEmpty()) {
+            return;
+        }
+
+        String creatorEmail = securityUtils.getCurrentUserOptional()
+                .map(User::getEmail)
+                .orElse("admin@luxe.vn");
+        String importCode = "NK-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
+                + "-" + (1000 + (System.currentTimeMillis() % 9000));
+
+        StockImport stockImport = StockImport.builder()
+                .importCode(importCode)
+                .supplierName("Nhập kho khởi tạo khi thêm sản phẩm")
+                .note("Tồn kho đầu kỳ của sản phẩm " + savedProduct.getName() + " (" + savedProduct.getSkuPrefix() + ")")
+                .createdByEmail(creatorEmail)
+                .build();
+
+        for (PendingInitialStock pending : nonZero) {
+            ProductVariant variant = pending.variant;
+            variant.importStock(pending.quantity, pending.unitCost);
+            productVariantRepository.save(variant);
+
+            BigDecimal subtotal = pending.unitCost.multiply(BigDecimal.valueOf(pending.quantity));
+            stockImport.addItem(StockImportItem.builder()
+                    .variant(variant)
+                    .quantity(pending.quantity)
+                    .unitCost(pending.unitCost)
+                    .subtotal(subtotal)
+                    .build());
+        }
+
+        stockImportRepository.save(stockImport);
     }
 
     @Transactional
@@ -795,18 +653,29 @@ public class CatalogService {
         Category category = resolveCategoryByIdOrSlug(request.getCategory());
         product.setCategory(category);
         product.setName(request.getName().trim());
-        product.setBasePrice(request.getPrice());
+        if (request.getPrice() != null) {
+            product.setBasePrice(request.getPrice());
+        }
         if (request.getDiscountPercent() != null) {
             product.setDiscountPercent(Math.min(100, Math.max(0, request.getDiscountPercent())));
         }
-        product.setDescription(request.getDescription());
-        product.setMaterial(request.getMaterial());
-        product.setCareInstructions(request.getCareInstructions());
+        if (request.getDescription() != null) {
+            product.setDescription(request.getDescription());
+        }
+        if (request.getMaterial() != null) {
+            product.setMaterial(request.getMaterial());
+        }
+        if (request.getCareInstructions() != null) {
+            product.setCareInstructions(request.getCareInstructions());
+        }
         if (request.getBrand() != null && !request.getBrand().isBlank()) {
             product.setBrand(request.getBrand().trim());
         }
         if (request.getSku() != null && !request.getSku().isBlank()) {
-            product.setSkuPrefix(request.getSku().trim());
+            String cleanPrefix = SlugUtils.toSkuCode(request.getSku());
+            if (!cleanPrefix.isBlank()) {
+                product.setSkuPrefix(cleanPrefix);
+            }
         }
         if (request.getIsNew() != null) {
             product.setNew(request.getIsNew());
@@ -818,13 +687,18 @@ public class CatalogService {
             boolean active = !"draft".equalsIgnoreCase(request.getStatus());
             product.setActive(active);
             if (active) {
-                boolean hasImgs = product.getProductColors().stream().anyMatch(pc -> !pc.getImages().isEmpty()) ||
+                if (product.getBasePrice() == null || product.getBasePrice().compareTo(new BigDecimal("1000")) < 0) {
+                    throw new BusinessException(ErrorCode.PRODUCT_PRICE_REQUIRED);
+                }
+                boolean hasImgs = product.getProductColors().stream().filter(ProductColor::isActive).anyMatch(pc -> !pc.getImages().isEmpty()) ||
                         (request.getImages() != null && !request.getImages().isEmpty()) ||
                         (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
                 if (!hasImgs) {
                     throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
                 }
-                boolean hasVars = !product.getProductColors().isEmpty() && product.getProductColors().stream().anyMatch(pc -> !pc.getVariants().isEmpty());
+                boolean hasVars = product.getProductColors().stream()
+                        .filter(ProductColor::isActive)
+                        .anyMatch(pc -> !pc.getVariants().isEmpty());
                 boolean hasIncomingVars = request.getVariants() != null && !request.getVariants().isEmpty();
                 if (!hasVars && !hasIncomingVars) {
                     throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
@@ -832,8 +706,9 @@ public class CatalogService {
             }
         }
 
+        List<PendingInitialStock> newlyAddedInitialStocks = List.of();
         if (request.getVariants() != null && !request.getVariants().isEmpty()) {
-            mergeColorsAndVariantsOnUpdate(product, request);
+            newlyAddedInitialStocks = mergeColorsAndVariantsOnUpdate(product, request);
         } else if (request.getImages() != null && !request.getImages().isEmpty() && !product.getProductColors().isEmpty()) {
             ProductColor firstColor = product.getProductColors().get(0);
             firstColor.getImages().clear();
@@ -849,7 +724,9 @@ public class CatalogService {
             validateActiveColorsHaveImages(product);
         }
 
-        return toProductDto(productRepository.save(product), true);
+        Product saved = productRepository.save(product);
+        recordInitialStockImportIfNeeded(saved, newlyAddedInitialStocks);
+        return catalogMapper.toProductDto(saved, true);
     }
 
     @Transactional
@@ -870,7 +747,7 @@ public class CatalogService {
                     return entry.getValue().trim();
                 }
             } else if ("size".equals(type)) {
-                if (lowerKey.contains("kích") || lowerKey.contains("kich") || lowerKey.contains("size")) {
+                if (lowerKey.contains("kích") || lowerKey.contains("kich") || lowerKey.contains("size") || lowerKey.contains("cỡ")) {
                     return entry.getValue().trim();
                 }
             }
@@ -909,7 +786,13 @@ public class CatalogService {
         }
     }
 
-    private void populateColorsAndVariants(Product product, CatalogDtos.AdminProductUpsertRequest request) {
+    private List<PendingInitialStock> populateColorsAndVariants(
+            Product product,
+            CatalogDtos.AdminProductUpsertRequest request,
+            BigDecimal resolvedBasePrice
+    ) {
+        List<PendingInitialStock> pendingInitialStocks = new ArrayList<>();
+        Set<String> batchSkus = new HashSet<>();
         List<String> fallbackImages = (request.getImages() == null || request.getImages().isEmpty())
                 ? List.of()
                 : request.getImages();
@@ -921,18 +804,26 @@ public class CatalogService {
             ProductColor pc = ProductColor.builder().color(defaultColor).isActive(false).build();
             int order = 0;
             for (String img : fallbackImages) {
-                pc.addImage(ProductImage.builder().imageUrl(img).displayOrder(order++).build());
+                if (img != null && !img.isBlank()) {
+                    pc.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(order++).build());
+                }
             }
-            String sku = ensureUniqueSku(product.getSkuPrefix() + "-DRAFT");
-            pc.addVariant(ProductVariant.builder()
+            String sku = ensureUniqueSku(product.getSkuPrefix() + "-DRAFT", batchSkus);
+            BigDecimal defaultCost = resolvedBasePrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP);
+            ProductVariant draftVariant = ProductVariant.builder()
                     .size(defaultSize)
                     .sku(sku)
-                    .price(request.getPrice())
-                    .costPrice(request.getPrice().multiply(new BigDecimal("0.55")))
-                    .stock(request.getStock() == null ? 0 : request.getStock())
-                    .build());
+                    .price(resolvedBasePrice)
+                    .costPrice(defaultCost)
+                    .stock(0)
+                    .build();
+            pc.addVariant(draftVariant);
             product.addProductColor(pc);
-            return;
+            int reqStock = request.getStock() == null ? 0 : Math.max(0, request.getStock());
+            if (reqStock > 0) {
+                pendingInitialStocks.add(new PendingInitialStock(draftVariant, reqStock, defaultCost));
+            }
+            return pendingInitialStocks;
         }
 
         Map<String, ProductColor> colorGroupMap = new LinkedHashMap<>();
@@ -960,7 +851,9 @@ public class CatalogService {
                 } else if (!usesColorGalleries) {
                     int ord = 0;
                     for (String img : fallbackImages) {
-                        created.addImage(ProductImage.builder().imageUrl(img).displayOrder(ord++).build());
+                        if (img != null && !img.isBlank()) {
+                            created.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(ord++).build());
+                        }
                     }
                 }
                 product.addProductColor(created);
@@ -976,24 +869,44 @@ public class CatalogService {
             }
 
             Size size = getOrCreateSize(sizeName);
-            String candidateSku = (vReq.getSku() == null || vReq.getSku().isBlank())
-                    ? product.getSkuPrefix() + "-" + index
-                    : vReq.getSku().trim();
+            String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
+            String fallbackSku = SlugUtils.toSkuCode(product.getSkuPrefix() + "-" + colorName + "-" + size.getName());
+            String candidateSku = cleanedReqSku.isBlank()
+                    ? (fallbackSku.isBlank() ? product.getSkuPrefix() + "-" + index : fallbackSku)
+                    : cleanedReqSku;
             index++;
 
-            pc.addVariant(ProductVariant.builder()
+            BigDecimal variantPrice = (vReq.getPrice() == null || vReq.getPrice().compareTo(BigDecimal.ZERO) <= 0)
+                    ? resolvedBasePrice
+                    : vReq.getPrice();
+            BigDecimal variantCost = vReq.getCostPrice() == null
+                    ? variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP)
+                    : vReq.getCostPrice();
+
+            ProductVariant variant = ProductVariant.builder()
                     .size(size)
-                    .sku(ensureUniqueSku(candidateSku))
-                    .price(vReq.getPrice() == null ? request.getPrice() : vReq.getPrice())
-                    .costPrice(vReq.getCostPrice() == null
-                            ? request.getPrice().multiply(new BigDecimal("0.55"))
-                            : vReq.getCostPrice())
-                    .stock(Math.max(0, vReq.getStock()))
-                    .build());
+                    .sku(ensureUniqueSku(candidateSku, batchSkus))
+                    .price(variantPrice)
+                    .costPrice(variantCost)
+                    .stock(0)
+                    .build();
+            pc.addVariant(variant);
+
+            int initialQty = Math.max(0, vReq.getStock());
+            if (initialQty > 0) {
+                pendingInitialStocks.add(new PendingInitialStock(variant, initialQty, variantCost));
+            }
         }
+        return pendingInitialStocks;
     }
 
-    private void mergeColorsAndVariantsOnUpdate(Product product, CatalogDtos.AdminProductUpsertRequest request) {
+    private List<PendingInitialStock> mergeColorsAndVariantsOnUpdate(
+            Product product,
+            CatalogDtos.AdminProductUpsertRequest request
+    ) {
+        List<PendingInitialStock> newlyAddedStocks = new ArrayList<>();
+        Set<String> batchSkus = new HashSet<>();
+        BigDecimal effectiveBasePrice = request.getPrice() != null ? request.getPrice() : product.getBasePrice();
         List<String> fallbackImages = (request.getImages() == null || request.getImages().isEmpty())
                 ? List.of()
                 : request.getImages();
@@ -1004,8 +917,11 @@ public class CatalogService {
             existingColorsByLowerName.put(pc.getColor().getName().toLowerCase(Locale.ROOT), pc);
         }
 
+        Set<String> activeColorKeysInRequest = new LinkedHashSet<>();
+        Map<String, Set<Long>> keptVariantIdsByColor = new LinkedHashMap<>();
         Set<String> updatedColorImages = new LinkedHashSet<>();
         int index = 1;
+
         for (CatalogDtos.AdminVariantPayloadDto vReq : request.getVariants()) {
             Map<String, String> opts = vReq.getOptions() == null ? Map.of() : vReq.getOptions();
             String extractedColor = extractOptionValue(opts, "color");
@@ -1013,6 +929,8 @@ public class CatalogService {
             String extractedSize = extractOptionValue(opts, "size");
             String sizeName = ((extractedSize != null && !extractedSize.isBlank()) ? extractedSize : "Freesize").trim();
             String colorKey = colorName.toLowerCase(Locale.ROOT);
+            activeColorKeysInRequest.add(colorKey);
+            Set<Long> keptIds = keptVariantIdsByColor.computeIfAbsent(colorKey, k -> new HashSet<>());
 
             ProductColor pc = existingColorsByLowerName.get(colorKey);
             if (pc == null) {
@@ -1030,7 +948,9 @@ public class CatalogService {
                     pc.addImage(ProductImage.builder().imageUrl(vReq.getImage().trim()).displayOrder(ord++).build());
                 } else if (!usesColorGalleries) {
                     for (String img : fallbackImages) {
-                        pc.addImage(ProductImage.builder().imageUrl(img).displayOrder(ord++).build());
+                        if (img != null && !img.isBlank()) {
+                            pc.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(ord++).build());
+                        }
                     }
                 }
                 product.addProductColor(pc);
@@ -1050,9 +970,9 @@ public class CatalogService {
                     }
                 } else if (usesColorGalleries && containsColorKeyCaseInsensitive(request.getColorImages(), colorName)) {
                     pc.getImages().clear();
-                } else if (!usesColorGalleries && pc.getImages().isEmpty() && request.getImages() != null && !request.getImages().isEmpty()) {
+                } else if (!usesColorGalleries && pc.getImages().isEmpty() && !fallbackImages.isEmpty()) {
                     int ord = 0;
-                    for (String img : request.getImages()) {
+                    for (String img : fallbackImages) {
                         if (img != null && !img.isBlank()) {
                             pc.addImage(ProductImage.builder().imageUrl(img.trim()).displayOrder(ord++).build());
                         }
@@ -1071,9 +991,11 @@ public class CatalogService {
             }
 
             Size size = getOrCreateSize(sizeName);
-            String candidateSku = (vReq.getSku() == null || vReq.getSku().isBlank())
-                    ? product.getSkuPrefix() + "-" + index
-                    : vReq.getSku().trim();
+            String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
+            String fallbackSku = SlugUtils.toSkuCode(product.getSkuPrefix() + "-" + colorName + "-" + size.getName());
+            String candidateSku = cleanedReqSku.isBlank()
+                    ? (fallbackSku.isBlank() ? product.getSkuPrefix() + "-" + index : fallbackSku)
+                    : cleanedReqSku;
             index++;
 
             ProductVariant matchedVariant = null;
@@ -1094,112 +1016,122 @@ public class CatalogService {
                 }
             }
 
+            BigDecimal variantPrice = (vReq.getPrice() == null || vReq.getPrice().compareTo(BigDecimal.ZERO) <= 0)
+                    ? effectiveBasePrice
+                    : vReq.getPrice();
+
             if (matchedVariant != null) {
+                if (matchedVariant.getId() != null) {
+                    keptIds.add(matchedVariant.getId());
+                }
                 matchedVariant.setSize(size);
                 if (!matchedVariant.getSku().equalsIgnoreCase(candidateSku)) {
-                    matchedVariant.setSku(ensureUniqueSku(candidateSku));
+                    matchedVariant.setSku(ensureUniqueSku(candidateSku, batchSkus));
+                } else {
+                    batchSkus.add(matchedVariant.getSku().toUpperCase(Locale.ROOT));
                 }
-                matchedVariant.setPrice(vReq.getPrice() == null ? request.getPrice() : vReq.getPrice());
+                matchedVariant.setPrice(variantPrice);
                 if (vReq.getCostPrice() != null) {
-                    matchedVariant.setCostPrice(vReq.getCostPrice());
+                    matchedVariant.updateCostPrice(vReq.getCostPrice());
                 } else if (matchedVariant.getCostPrice() == null) {
-                    matchedVariant.setCostPrice(request.getPrice().multiply(new BigDecimal("0.55")));
+                    matchedVariant.updateCostPrice(variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP));
                 }
-                matchedVariant.setStock(Math.max(0, vReq.getStock()));
             } else {
-                pc.addVariant(ProductVariant.builder()
+                BigDecimal variantCost = vReq.getCostPrice() == null
+                        ? variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP)
+                        : vReq.getCostPrice();
+                ProductVariant createdVariant = ProductVariant.builder()
                         .size(size)
-                        .sku(ensureUniqueSku(candidateSku))
-                        .price(vReq.getPrice() == null ? request.getPrice() : vReq.getPrice())
-                        .costPrice(vReq.getCostPrice() == null
-                                ? request.getPrice().multiply(new BigDecimal("0.55"))
-                                : vReq.getCostPrice())
-                        .stock(Math.max(0, vReq.getStock()))
-                        .build());
+                        .sku(ensureUniqueSku(candidateSku, batchSkus))
+                        .price(variantPrice)
+                        .costPrice(variantCost)
+                        .stock(0)
+                        .build();
+                pc.addVariant(createdVariant);
+                int initialQty = Math.max(0, vReq.getStock());
+                if (initialQty > 0) {
+                    newlyAddedStocks.add(new PendingInitialStock(createdVariant, initialQty, variantCost));
+                }
             }
         }
+
+        // Clean up or deactivate colors and variants removed by the admin during edit
+        Iterator<ProductColor> colorIter = product.getProductColors().iterator();
+        while (colorIter.hasNext()) {
+            ProductColor pc = colorIter.next();
+            String colorKey = pc.getColor().getName().toLowerCase(Locale.ROOT);
+
+            if (!activeColorKeysInRequest.contains(colorKey)) {
+                boolean hasHistory = pc.getVariants().stream()
+                        .anyMatch(v -> v.getId() != null && isVariantReferencedInHistory(v.getId()));
+                if (!hasHistory) {
+                    for (ProductVariant v : pc.getVariants()) {
+                        if (v.getId() != null) {
+                            cartItemRepository.deleteByVariantId(v.getId());
+                        }
+                    }
+                    colorIter.remove();
+                } else {
+                    pc.setActive(false);
+                    for (ProductVariant v : pc.getVariants()) {
+                        v.clearStockForDiscontinuedVariant();
+                    }
+                }
+            } else {
+                Set<Long> keptIds = keptVariantIdsByColor.getOrDefault(colorKey, Set.of());
+                Iterator<ProductVariant> varIter = pc.getVariants().iterator();
+                while (varIter.hasNext()) {
+                    ProductVariant ev = varIter.next();
+                    if (ev.getId() != null && !keptIds.contains(ev.getId())) {
+                        if (!isVariantReferencedInHistory(ev.getId())) {
+                            cartItemRepository.deleteByVariantId(ev.getId());
+                            varIter.remove();
+                        } else {
+                            ev.clearStockForDiscontinuedVariant();
+                        }
+                    }
+                }
+            }
+        }
+
+        return newlyAddedStocks;
     }
 
-    private String ensureUniqueSku(String candidate) {
-        if (!productVariantRepository.existsBySkuIgnoreCase(candidate)) {
-            return candidate;
-        }
-        return candidate + "-" + (System.currentTimeMillis() % 10000);
+    private boolean isVariantReferencedInHistory(Long variantId) {
+        return orderItemRepository.existsByVariantId(variantId)
+                || stockImportItemRepository.existsByVariantId(variantId);
     }
 
-    private String resolveColorHex(String name) {
-        if (name == null || name.isBlank()) return "#111111";
-        String clean = name.trim().toLowerCase(Locale.ROOT);
-        if (DEFAULT_COLOR_HEX.containsKey(clean)) {
-            return DEFAULT_COLOR_HEX.get(clean);
+    private String ensureUniqueSku(String candidate, Set<String> batchSkus) {
+        String clean = SlugUtils.toSkuCode(candidate);
+        if (clean.isBlank()) {
+            clean = "LX-" + (10000 + (System.currentTimeMillis() % 90000));
         }
-
-        // 1. Be - Kem
-        if (clean.contains("be vàng") || clean.contains("be vang")) return "#E6C587";
-        if (clean.contains("be sữa") || clean.contains("be sua")) return "#EFE5D5";
-        if (clean.contains("kem") || clean.contains("cream")) return "#FFF4D4";
-        if (clean.contains("be") || clean.contains("beige")) return "#D8C7B0";
-
-        // 2. Đỏ - Hồng
-        if (clean.contains("đỏ đô") || clean.contains("do do") || clean.contains("ruby")) return "#800020";
-        if (clean.contains("đỏ mận") || clean.contains("do man") || clean.contains("rượu") || clean.contains("ruou")) return "#5B1E31";
-        if (clean.contains("hồng đất") || clean.contains("hong dat")) return "#B86B77";
-        if (clean.contains("hồng phấn") || clean.contains("hong phan")) return "#FFC0CB";
-        if (clean.contains("hồng pastel") || clean.contains("hong pastel")) return "#F9D5DC";
-        if (clean.contains("cánh sen") || clean.contains("canh sen")) return "#D81B60";
-        if (clean.contains("hồng") || clean.contains("hong") || clean.contains("pink")) return "#F2A6B3";
-        if (clean.contains("đỏ") || clean.contains("do") || clean.contains("red")) return "#C92A2A";
-
-        // 3. Xanh dương & Tối
-        if (clean.contains("xanh tím than") || clean.contains("xanh tim than")) return "#232B3E";
-        if (clean.contains("tím than") || clean.contains("tim than")) return "#3B234A";
-        if (clean.contains("xanh đen") || clean.contains("xanh den")) return "#0F172A";
-        if (clean.contains("navy")) return "#1B365D";
-        if (clean.contains("coban") || clean.contains("cobalt")) return "#0047AB";
-        if (clean.contains("da trời") || clean.contains("da troi") || clean.contains("baby")) return "#6BA4FF";
-
-        // 4. Xanh lá & Rêu
-        if (clean.contains("xanh bơ") || clean.contains("xanh bo")) return "#9DB672";
-        if (clean.contains("xanh mint") || clean.contains("mint")) return "#8FE3D4";
-        if (clean.contains("xanh ngọc") || clean.contains("ngoc")) return "#20B2AA";
-        if (clean.contains("rêu") || clean.contains("reu") || clean.contains("oliu")) return "#4A5D4E";
-        if (clean.contains("lá") || clean.contains("la")) return "#198754";
-        if (clean.contains("xanh") || clean.contains("blue")) return "#2563EB";
-
-        // 5. Nâu
-        if (clean.contains("nâu tây") || clean.contains("nau tay")) return "#A67B5B";
-        if (clean.contains("nâu bò") || clean.contains("nau bo")) return "#C17737";
-        if (clean.contains("socola") || clean.contains("chocolate")) return "#382216";
-        if (clean.contains("nâu") || clean.contains("nau") || clean.contains("brown")) return "#6F4E37";
-
-        // 6. Cam
-        if (clean.contains("cam cháy") || clean.contains("cam chay")) return "#BF4611";
-        if (clean.contains("cam đất") || clean.contains("cam dat")) return "#CF6943";
-        if (clean.contains("san hô") || clean.contains("san ho")) return "#FF7F66";
-        if (clean.contains("cam")) return "#FD7E14";
-
-        // 7. Vàng
-        if (clean.contains("chanh")) return "#F4E04D";
-        if (clean.contains("mù tạt") || clean.contains("mu tat")) return "#E1AD01";
-        if (clean.contains("vàng") || clean.contains("vang")) return "#F5C542";
-
-        // 8. Trắng, Đen, Xám
-        if (clean.contains("trắng sữa") || clean.contains("trang sua")) return "#F5F5F0";
-        if (clean.contains("trắng") || clean.contains("trang") || clean.contains("white")) return "#FFFFFF";
-        if (clean.contains("đen") || clean.contains("den") || clean.contains("black")) return "#111111";
-        if (clean.contains("xám đậm") || clean.contains("xam dam")) return "#374151";
-        if (clean.contains("xám nhạt") || clean.contains("xam nhat")) return "#E5E7EB";
-        if (clean.contains("xám") || clean.contains("xam") || clean.contains("ghi")) return "#9CA3AF";
-        if (clean.contains("tím") || clean.contains("tim")) return "#7952B3";
-
-        return "#8C8C8C";
+        if (clean.length() > 35) {
+            clean = clean.substring(0, 35).replaceAll("-+$", "");
+        }
+        String upper = clean.toUpperCase(Locale.ROOT);
+        if (!batchSkus.contains(upper) && !productVariantRepository.existsBySkuIgnoreCase(clean)) {
+            batchSkus.add(upper);
+            return clean;
+        }
+        int suffix = 2;
+        while (true) {
+            String next = clean + "-" + suffix;
+            String nextUpper = next.toUpperCase(Locale.ROOT);
+            if (!batchSkus.contains(nextUpper) && !productVariantRepository.existsBySkuIgnoreCase(next)) {
+                batchSkus.add(nextUpper);
+                return next;
+            }
+            suffix++;
+        }
     }
 
     private Color getOrCreateColor(String name) {
         String trimmed = (name == null || name.isBlank()) ? "Đen" : name.trim();
         return colorRepository.findByNameIgnoreCase(trimmed)
                 .map(existing -> {
-                    String betterHex = resolveColorHex(trimmed);
+                    String betterHex = colorHexResolver.resolveColorHex(trimmed);
                     if (!betterHex.equalsIgnoreCase(existing.getHexCode())) {
                         existing.setHexCode(betterHex);
                         return colorRepository.save(existing);
@@ -1208,7 +1140,7 @@ public class CatalogService {
                 })
                 .orElseGet(() -> colorRepository.save(Color.builder()
                         .name(trimmed)
-                        .hexCode(resolveColorHex(trimmed))
+                        .hexCode(colorHexResolver.resolveColorHex(trimmed))
                         .build()));
     }
 
@@ -1314,221 +1246,18 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload) {
-        Double avg = reviewRepository.findAverageRatingByProductId(p.getId());
-        double avgRating = avg == null ? 5.0 : Math.round(avg * 10.0) / 10.0;
-        int reviewCount = (int) reviewRepository.countByProductIdAndIsVisibleTrue(p.getId());
-        Integer sold = orderItemRepository.findTotalSoldByProductId(p.getId(), OrderStatus.CANCELLED);
-        int soldCount = sold != null ? sold : 0;
-        return toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
+        return catalogMapper.toProductDto(p, includeAdminPayload);
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload, double avgRating, int reviewCount, int soldCount) {
-        Set<String> allImages = new LinkedHashSet<>();
-        Set<String> colorNames = new LinkedHashSet<>();
-        Set<String> sizeNames = new LinkedHashSet<>();
-        List<CatalogDtos.AdminVariantPayloadDto> adminVariants = new ArrayList<>();
-
-        List<CatalogDtos.ProductColorDto> colorDtos = p.getProductColors().stream().map(pc -> {
-            colorNames.add(pc.getColor().getName());
-            List<CatalogDtos.ProductImageDto> imgs = pc.getImages().stream().map(img -> {
-                allImages.add(img.getImageUrl());
-                return CatalogDtos.ProductImageDto.builder()
-                        .id(img.getId())
-                        .imageUrl(img.getImageUrl())
-                        .displayOrder(img.getDisplayOrder())
-                        .build();
-            }).toList();
-
-            String primaryImg = imgs.isEmpty() ? null : imgs.get(0).getImageUrl();
-
-            List<CatalogDtos.VariantDto> variants = pc.getVariants().stream()
-                    .sorted(Comparator.comparingInt(v -> v.getSize() != null && v.getSize().getSortOrder() > 0 ? v.getSize().getSortOrder() : 999))
-                    .map(v -> {
-                sizeNames.add(v.getSize().getName());
-                if (includeAdminPayload) {
-                    Map<String, String> optMap = new LinkedHashMap<>();
-                    optMap.put("Màu sắc", pc.getColor().getName());
-                    optMap.put("Kích thước", v.getSize().getName());
-                    adminVariants.add(CatalogDtos.AdminVariantPayloadDto.builder()
-                            .id(v.getId())
-                            .sku(v.getSku())
-                            .price(v.getPrice())
-                            .costPrice(v.getCostPrice())
-                            .stock(v.getStock())
-                            .options(optMap)
-                            .image(primaryImg)
-                            .build());
-                }
-                return CatalogDtos.VariantDto.builder()
-                        .id(v.getId())
-                        .sku(v.getSku())
-                        .price(v.getPrice())
-                        .costPrice(v.getCostPrice())
-                        .stock(v.getStock())
-                        .size(CatalogDtos.SizeDto.builder()
-                                .id(v.getSize().getId())
-                                .name(v.getSize().getName())
-                                .sortOrder(v.getSize().getSortOrder())
-                                .build())
-                        .colorName(pc.getColor().getName())
-                        .hexCode(pc.getColor().getHexCode())
-                        .productId(p.getId())
-                        .productName(p.getName())
-                        .imageUrl(primaryImg)
-                        .build();
-            }).toList();
-
-            return CatalogDtos.ProductColorDto.builder()
-                    .id(pc.getId())
-                    .isActive(pc.isActive())
-                    .color(CatalogDtos.ColorDto.builder()
-                            .id(pc.getColor().getId())
-                            .name(pc.getColor().getName())
-                            .hexCode(pc.getColor().getHexCode())
-                            .build())
-                    .images(imgs)
-                    .variants(variants)
-                    .build();
-        }).toList();
-
-        Category cat = p.getCategory();
-        CatalogDtos.CategorySimpleDto parentDto = cat.getParent() == null ? null :
-                CatalogDtos.CategorySimpleDto.builder()
-                        .id(cat.getParent().getId())
-                        .name(cat.getParent().getName())
-                        .slug(cat.getParent().getSlug())
-                        .build();
-
-        List<CatalogDtos.AdminOptionDto> adminOptions = includeAdminPayload ? List.of(
-                CatalogDtos.AdminOptionDto.builder().name("Màu sắc").values(new ArrayList<>(colorNames)).build(),
-                CatalogDtos.AdminOptionDto.builder().name("Kích thước").values(new ArrayList<>(sizeNames)).build()
-        ) : List.of();
-
-        Map<String, List<String>> colorImagesMap = new LinkedHashMap<>();
-        for (CatalogDtos.ProductColorDto pcDto : colorDtos) {
-            if (pcDto.getColor() != null && pcDto.getColor().getName() != null) {
-                List<String> imgUrls = pcDto.getImages().stream().map(CatalogDtos.ProductImageDto::getImageUrl).toList();
-                colorImagesMap.put(pcDto.getColor().getName(), imgUrls);
-            }
-        }
-
-        return CatalogDtos.ProductResponseDto.builder()
-                .id(p.getId())
-                .name(p.getName())
-                .slug(buildProductSlug(p))
-                .sku(p.getSkuPrefix())
-                .brand(p.getBrand())
-                .basePrice(p.getBasePrice())
-                .effectivePrice(p.getEffectivePrice())
-                .formattedPrice(SlugUtils.formatVnd(p.getEffectivePrice()))
-                .discountPercent(p.getDiscountPercent())
-                .description(p.getDescription())
-                .material(p.getMaterial())
-                .careInstructions(p.getCareInstructions())
-                .isNew(p.isNew())
-                .isBestSeller(p.isBestSeller())
-                .isActive(p.isActive())
-                .totalStock(p.getTotalStock())
-                .sold(soldCount)
-                .rating(avgRating)
-                .reviewCount(reviewCount)
-                .category(CatalogDtos.CategorySimpleDto.builder()
-                        .id(cat.getId())
-                        .name(cat.getName())
-                        .slug(cat.getSlug())
-                        .parent(parentDto)
-                        .build())
-                .productColors(colorDtos)
-                .images(new ArrayList<>(allImages))
-                .colorImages(colorImagesMap)
-                .options(adminOptions)
-                .adminVariants(adminVariants)
-                .build();
-    }
-
-    private CatalogDtos.CategoryDto toCategoryTreeDto(Category c) {
-        List<CatalogDtos.CategoryDto> children = c.getChildren().stream()
-                .filter(Category::isActive)
-                .map(this::toCategoryTreeDto)
-                .toList();
-        long directCount = productRepository.countByCategoryId(c.getId());
-        long childSum = children.stream().mapToLong(CatalogDtos.CategoryDto::getProductCount).sum();
-        return CatalogDtos.CategoryDto.builder()
-                .id(String.valueOf(c.getId()))
-                .numericId(c.getId())
-                .parentId(c.getParent() == null ? null : c.getParent().getId())
-                .parentName(c.getParent() == null ? null : c.getParent().getName())
-                .name(c.getName())
-                .slug(c.getSlug())
-                .description(c.getDescription())
-                .productCount(directCount + childSum)
-                .isActive(c.isActive())
-                .status(c.isActive() ? "Hoạt động" : "Ẩn")
-                .children(children)
-                .build();
+        return catalogMapper.toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
     }
 
     public CatalogDtos.ReviewDto toReviewDto(Review r) {
-        return CatalogDtos.ReviewDto.builder()
-                .id(String.valueOf(r.getId()))
-                .numericId(r.getId())
-                .productId(String.valueOf(r.getProduct().getId()))
-                .productName(r.getProduct().getName())
-                .customerName(r.getUser().getFullName())
-                .customerPhone(r.getUser().getPhone() == null ? "090***8899" : r.getUser().getPhone())
-                .rating(r.getRating())
-                .comment(r.getComment())
-                .reply(r.getAdminReply())
-                .isHidden(!r.isVisible())
-                .createdAt(SlugUtils.formatDate(r.getCreatedAt()))
-                .build();
+        return catalogMapper.toReviewDto(r);
     }
 
     public static OrderDtos.VoucherDto toVoucherDto(Voucher v) {
-        LocalDateTime now = LocalDateTime.now();
-        String uiStatus;
-        if (v.getStatus() == VoucherStatus.CANCELLED) {
-            uiStatus = "Đã hủy";
-        } else if (v.getStatus() == VoucherStatus.EXPIRED
-                || (v.getEndDate() != null && now.isAfter(v.getEndDate()))
-                || (v.getUsageLimit() != null && v.getUsedCount() >= v.getUsageLimit())) {
-            uiStatus = "Đã kết thúc";
-        } else if (v.getStatus() == VoucherStatus.SCHEDULED
-                || (v.getStartDate() != null && now.isBefore(v.getStartDate()))) {
-            uiStatus = "Sắp diễn ra";
-        } else {
-            uiStatus = "Đang diễn ra";
-        }
-
-        String formattedDiscount = v.getDiscountType().name().equals("PERCENTAGE")
-                ? v.getDiscountValue().stripTrailingZeros().toPlainString() + "%"
-                  + (v.getMaxDiscountAmount() != null ? " (Tối đa " + SlugUtils.formatVnd(v.getMaxDiscountAmount()) + ")" : "")
-                : SlugUtils.formatVnd(v.getDiscountValue());
-
-        String qty = v.getUsageLimit() == null
-                ? v.getUsedCount() + " / ∞"
-                : v.getUsedCount() + " / " + v.getUsageLimit();
-
-        return OrderDtos.VoucherDto.builder()
-                .id(String.valueOf(v.getId()))
-                .numericId(v.getId())
-                .code(v.getCode())
-                .name(v.getName())
-                .discountType(v.getDiscountType().name())
-                .discountValue(v.getDiscountValue())
-                .minOrderValueRaw(v.getMinOrderValue())
-                .maxDiscountAmount(v.getMaxDiscountAmount())
-                .startDate(v.getStartDate())
-                .endDate(v.getEndDate())
-                .usageLimit(v.getUsageLimit())
-                .usedCount(v.getUsedCount())
-                .rawStatus(v.getStatus().name())
-                .discountAmount(formattedDiscount)
-                .minOrderValue(SlugUtils.formatVnd(v.getMinOrderValue()))
-                .quantity(qty)
-                .status(uiStatus)
-                .duration(SlugUtils.formatDate(v.getStartDate()) + " - " + SlugUtils.formatDate(v.getEndDate()))
-                .build();
+        return CatalogMapper.toVoucherDto(v);
     }
 }
-

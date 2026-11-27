@@ -378,7 +378,7 @@ public class EmailService {
                 + "            <div style='margin-bottom:6px;'><strong>Chủ đề:</strong> " + escapeHtml(contact.getSubject()) + "</div>"
                 + "            <div><strong>Nội dung bạn gửi:</strong><br/>" + escapeHtml(contact.getMessage()) + "</div>"
                 + "          </div>"
-                + "          <p style='margin:16px 0 0;font-size:13px;color:#777777;'>Nếu cần hỗ trợ khẩn cấp, vui lòng gọi hotline <strong>0123 456 789</strong>.</p>"
+                + "          <p style='margin:16px 0 0;font-size:13px;color:#777777;'>Nếu cần hỗ trợ khẩn cấp, vui lòng gọi hotline <strong>1800 2026</strong>.</p>"
                 + "        </td></tr>"
                 + "        <tr><td style='background:#fafafa;padding:18px 30px;border-top:1px solid #eeeeee;text-align:center;font-size:12px;color:#999999;'>"
                 + "          © 2026 LUXE Fashion Store. Mọi quyền được bảo lưu."

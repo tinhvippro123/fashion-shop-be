@@ -178,6 +178,61 @@ class FashionBeApiIntegrationTest {
         assertEquals(existingProd.getId(), updatedProd.getId());
         assertEquals(initialStock + 15, productVariantRepository.findById(variantId).orElseThrow().getStock());
 
+        // 5c. Verify Draft product creation, Vietnamese SKU sanitization, 1-step initial stock import & safe partial update
+        CatalogDtos.AdminProductUpsertRequest draftReq = CatalogDtos.AdminProductUpsertRequest.builder()
+                .name("Áo Khoác Nháp Thu Đông")
+                .price(BigDecimal.ZERO)
+                .category(existingProd.getCategory().getSlug())
+                .status("draft")
+                .build();
+        CatalogDtos.ProductResponseDto savedDraft = catalogService.createAdminProduct(draftReq);
+        assertFalse(savedDraft.isActive());
+        assertTrue(savedDraft.getOptions().isEmpty(), "Draft placeholder should not leak dummy options");
+
+        CatalogDtos.AdminVariantPayloadDto vBlackS = CatalogDtos.AdminVariantPayloadDto.builder()
+                .sku("41M8939-Đen-S")
+                .price(new BigDecimal("1432000"))
+                .costPrice(new BigDecimal("700000"))
+                .stock(12)
+                .options(java.util.Map.of("Màu sắc", "Đen", "Kích thước", "S"))
+                .build();
+        CatalogDtos.AdminVariantPayloadDto vBlackM = CatalogDtos.AdminVariantPayloadDto.builder()
+                .sku("41M8939-Đen-M")
+                .price(new BigDecimal("1432000"))
+                .costPrice(new BigDecimal("700000"))
+                .stock(8)
+                .options(java.util.Map.of("Màu sắc", "Đen", "Kích thước", "M"))
+                .build();
+
+        CatalogDtos.AdminProductUpsertRequest newProdReq = CatalogDtos.AdminProductUpsertRequest.builder()
+                .name("Đầm A Xếp Ly Rose Cobalt Mới")
+                .sku("41M8939")
+                .price(new BigDecimal("1432000"))
+                .material("Vải Tuytsi cao cấp")
+                .careInstructions("Giặt tay nhẹ nhàng")
+                .category(existingProd.getCategory().getSlug())
+                .colorImages(java.util.Map.of("Đen", List.of("/uploads/test-black.jpg")))
+                .variants(List.of(vBlackS, vBlackM))
+                .status("published")
+                .build();
+        CatalogDtos.ProductResponseDto createdNewProd = catalogService.createAdminProduct(newProdReq);
+        assertEquals("41M8939", createdNewProd.getSku());
+        assertEquals(20, createdNewProd.getTotalStock(), "1-step initial stock should create StockImport and populate stock");
+        assertTrue(createdNewProd.getAdminVariants().get(0).getSku().matches("^[A-Za-z0-9_-]+$"));
+
+        // Toggling status without sending material/careInstructions must preserve them
+        CatalogDtos.AdminProductUpsertRequest toggleHideReq = CatalogDtos.AdminProductUpsertRequest.builder()
+                .name(createdNewProd.getName())
+                .price(createdNewProd.getBasePrice())
+                .sku(createdNewProd.getSku())
+                .category(createdNewProd.getCategory().getSlug())
+                .status("draft")
+                .build();
+        CatalogDtos.ProductResponseDto hiddenProd = catalogService.updateAdminProduct(createdNewProd.getId(), toggleHideReq);
+        assertFalse(hiddenProd.isActive());
+        assertEquals("Vải Tuytsi cao cấp", hiddenProd.getMaterial());
+        assertEquals("Giặt tay nhẹ nhàng", hiddenProd.getCareInstructions());
+
         // 6. Dashboard analytics returns positive revenue & chart data
         AdminDtos.DashboardResponseDto dashboard = analyticsService.getDashboardAndReports();
         assertTrue(dashboard.getStats().getTotalRevenue().compareTo(BigDecimal.ZERO) > 0);

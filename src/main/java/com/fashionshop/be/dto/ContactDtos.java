@@ -3,6 +3,7 @@ package com.fashionshop.be.dto;
 import com.fashionshop.be.domain.enums.ContactStatus;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,23 +19,24 @@ public class ContactDtos {
     @AllArgsConstructor
     public static class CreateContactRequest {
         @NotBlank(message = "Vui lòng nhập họ và tên")
-        @Size(max = 150, message = "Họ tên không vượt quá 150 ký tự")
+        @Size(min = 2, max = 40, message = "Họ và tên phải từ 2 đến 40 ký tự")
+        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
         private String fullName;
 
         @NotBlank(message = "Vui lòng nhập địa chỉ email")
-        @Email(message = "Địa chỉ email không đúng định dạng")
-        @Size(max = 150, message = "Email không vượt quá 150 ký tự")
+        @Email(regexp = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", message = "Địa chỉ email không đúng định dạng")
+        @Size(max = 100, message = "Email không vượt quá 100 ký tự")
         private String email;
 
-        @Size(max = 30, message = "Số điện thoại không vượt quá 30 ký tự")
+        @Pattern(regexp = "^$|^0[35789]\\d{8}$", message = "Số điện thoại phải gồm đúng 10 chữ số (đầu số 03, 05, 07, 08 hoặc 09)")
         private String phone;
 
         @NotBlank(message = "Vui lòng chọn hoặc nhập chủ đề liên hệ")
-        @Size(max = 200, message = "Chủ đề không vượt quá 200 ký tự")
+        @Size(min = 3, max = 100, message = "Chủ đề phải từ 3 đến 100 ký tự")
         private String subject;
 
         @NotBlank(message = "Vui lòng nhập nội dung cần hỗ trợ")
-        @Size(max = 3000, message = "Nội dung không vượt quá 3000 ký tự")
+        @Size(min = 10, max = 1000, message = "Nội dung liên hệ phải từ 10 đến 1000 ký tự")
         private String message;
     }
 
@@ -43,7 +45,7 @@ public class ContactDtos {
     @AllArgsConstructor
     public static class ReplyContactRequest {
         @NotBlank(message = "Vui lòng nhập nội dung phản hồi")
-        @Size(max = 3000, message = "Nội dung phản hồi không vượt quá 3000 ký tự")
+        @Size(min = 2, max = 1500, message = "Nội dung phản hồi phải từ 2 đến 1500 ký tự")
         private String reply;
     }
 

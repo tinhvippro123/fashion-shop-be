@@ -27,5 +27,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             @Param("userId") Long userId,
             @Param("productId") Long productId,
             @Param("status") OrderStatus status);
+
+    boolean existsByVariantId(Long variantId);
 }
 

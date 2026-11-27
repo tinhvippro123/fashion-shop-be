@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -114,6 +115,7 @@ public class AuthService {
         }
         otpStore.remove(email);
 
+        validateBirthDate(request.getDateOfBirth());
         String normalizedGender = normalizeGender(request.getGender());
 
         User user = User.builder()
@@ -304,6 +306,18 @@ public class AuthService {
                 .token(token)
                 .user(toUserDto(user))
                 .build();
+    }
+
+    public static void validateBirthDate(LocalDate dob) {
+        if (dob == null) {
+            return;
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate minDate = today.minusYears(100);
+        LocalDate maxDate = today.minusYears(13);
+        if (dob.isBefore(minDate) || dob.isAfter(maxDate)) {
+            throw new BusinessException(ErrorCode.INVALID_BIRTH_DATE);
+        }
     }
 
     public static String normalizeGender(String raw) {

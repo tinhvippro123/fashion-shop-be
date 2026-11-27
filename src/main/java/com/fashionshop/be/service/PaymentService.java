@@ -148,10 +148,7 @@ public class PaymentService {
         boolean isSuccess = "00".equals(responseCode);
 
         if (isSuccess) {
-            order.setPaymentStatus(PaymentStatus.PAID);
-            if (order.getStatus() == OrderStatus.PENDING) {
-                order.setStatus(OrderStatus.PROCESSING);
-            }
+            order.confirmOnlinePayment();
             orderRepository.save(order);
             log.info("VNPay payment successful for order {}. Amount={}", orderCode, rawAmount);
         } else {
@@ -179,10 +176,7 @@ public class PaymentService {
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
-        order.setPaymentStatus(PaymentStatus.PAID);
-        if (order.getStatus() == OrderStatus.PENDING) {
-            order.setStatus(OrderStatus.PROCESSING);
-        }
+        order.confirmOnlinePayment();
         orderRepository.save(order);
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");

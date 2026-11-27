@@ -19,6 +19,8 @@ import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
+import com.fashionshop.be.pattern.payment.PaymentStrategy;
+import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
 import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductRepository;
@@ -49,8 +51,8 @@ public class OrderService {
     private final ProductVariantRepository productVariantRepository;
     private final VoucherRepository voucherRepository;
     private final DiscountStrategyFactory discountStrategyFactory;
+    private final PaymentStrategyFactory paymentStrategyFactory;
     private final SecurityUtils securityUtils;
-    private final PaymentService paymentService;
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
     private final ProductRepository productRepository;
@@ -165,9 +167,10 @@ public class OrderService {
         }
 
         OrderDtos.OrderResponseDto dto = toOrderDto(saved);
-        if (saved.getPaymentMethod() == PaymentMethod.VNPAY) {
-            String vnpayUrl = paymentService.createVnPayPaymentUrl(saved, "127.0.0.1");
-            dto.setPaymentUrl(vnpayUrl);
+        PaymentStrategy paymentStrategy = paymentStrategyFactory.getStrategy(saved.getPaymentMethod());
+        String redirectUrl = paymentStrategy.initiatePayment(saved, "127.0.0.1");
+        if (redirectUrl != null) {
+            dto.setPaymentUrl(redirectUrl);
         }
         return dto;
     }
@@ -324,11 +327,6 @@ public class OrderService {
             case REFUNDED -> "Đã hoàn tiền";
             case UNPAID -> "Chưa thanh toán (" + methodLabel + ")";
         };
-        String paymentBg = switch (order.getPaymentStatus()) {
-            case PAID -> "bg-emerald-500/10 text-emerald-600";
-            case REFUNDED -> "bg-blue-500/10 text-blue-600";
-            case UNPAID -> "bg-amber-500/10 text-amber-600";
-        };
 
         java.util.Set<Long> reviewedProductIds = java.util.Collections.emptySet();
         if (order.getUser() != null) {
@@ -409,7 +407,6 @@ public class OrderService {
                 .paymentStatus(order.getPaymentStatus().name())
                 .paymentMethod(order.getPaymentMethod().name())
                 .payment(paymentLabel)
-                .paymentBg(paymentBg)
                 .total(SlugUtils.formatVnd(order.getTotalAmount()))
                 .subtotal(order.getSubtotal())
                 .shippingFee(order.getShippingFee())
