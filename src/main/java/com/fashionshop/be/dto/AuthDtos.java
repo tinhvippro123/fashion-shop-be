@@ -58,8 +58,8 @@ public class AuthDtos {
     @AllArgsConstructor
     public static class RegisterRequest {
         @NotBlank(message = "Họ và tên không được để trống")
-        @Size(min = 2, max = 40, message = "Họ và tên phải từ 2 đến 40 ký tự")
-        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
+        @Size(min = 2, max = 50, message = "Họ và tên phải từ 2 đến 50 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\s'.-]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
         private String fullName;
 
         @NotBlank(message = "Email không được để trống")
@@ -136,8 +136,8 @@ public class AuthDtos {
     @AllArgsConstructor
     public static class UpdateProfileRequest {
         @NotBlank(message = "Họ và tên không được để trống")
-        @Size(min = 2, max = 40, message = "Họ và tên phải từ 2 đến 40 ký tự")
-        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
+        @Size(min = 2, max = 50, message = "Họ và tên phải từ 2 đến 50 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\s'.-]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
         private String fullName;
 
         @Pattern(regexp = "^$|^0[35789]\\d{8}$", message = "Số điện thoại phải gồm đúng 10 chữ số (đầu số 03, 05, 07, 08 hoặc 09)")
@@ -146,6 +146,7 @@ public class AuthDtos {
         @Past(message = "Ngày sinh phải là ngày trong quá khứ")
         private LocalDate dateOfBirth;
         @Size(max = 500, message = "Đường dẫn ảnh đại diện không vượt quá 500 ký tự")
+        @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh đại diện không hợp lệ")
         private String avatarUrl;
     }
 
@@ -185,8 +186,8 @@ public class AuthDtos {
     @AllArgsConstructor
     public static class AddressUpsertRequest {
         @NotBlank(message = "Tên người nhận không được để trống")
-        @Size(min = 2, max = 40, message = "Tên người nhận phải từ 2 đến 40 ký tự")
-        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Tên người nhận chỉ được chứa chữ cái và khoảng trắng")
+        @Size(min = 2, max = 50, message = "Tên người nhận phải từ 2 đến 50 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\s'.-]+$", message = "Tên người nhận chỉ được chứa chữ cái và khoảng trắng")
         private String recipientName;
 
         @NotBlank(message = "Số điện thoại không được để trống")

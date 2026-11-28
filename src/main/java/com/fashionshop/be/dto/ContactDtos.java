@@ -19,8 +19,8 @@ public class ContactDtos {
     @AllArgsConstructor
     public static class CreateContactRequest {
         @NotBlank(message = "Vui lòng nhập họ và tên")
-        @Size(min = 2, max = 40, message = "Họ và tên phải từ 2 đến 40 ký tự")
-        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
+        @Size(min = 2, max = 50, message = "Họ và tên phải từ 2 đến 50 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\s'.-]+$", message = "Họ và tên chỉ được chứa chữ cái và khoảng trắng")
         private String fullName;
 
         @NotBlank(message = "Vui lòng nhập địa chỉ email")

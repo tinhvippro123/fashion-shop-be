@@ -84,14 +84,16 @@ public class OrderService {
             userRepository.save(currentUser);
         }
 
+        String normalizedRecipientName = SlugUtils.normalizePersonName(request.getRecipientName());
+
         if (currentUser != null && request.getShippingAddress() != null && !request.getShippingAddress().isBlank()) {
-            saveShippingAddressToUserBookIfNotExists(currentUser, request.getRecipientName(), recipientPhone, request.getShippingAddress());
+            saveShippingAddressToUserBookIfNotExists(currentUser, normalizedRecipientName, recipientPhone, request.getShippingAddress());
         }
 
         Order order = Order.builder()
                 .orderCode(orderCode)
                 .user(currentUser)
-                .recipientName(request.getRecipientName().trim())
+                .recipientName(normalizedRecipientName)
                 .recipientPhone(recipientPhone)
                 .recipientEmail(request.getRecipientEmail() != null && !request.getRecipientEmail().isBlank()
                         ? request.getRecipientEmail().trim()

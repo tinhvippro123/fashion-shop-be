@@ -3,6 +3,7 @@ package com.fashionshop.be.controller;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.PaymentService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +29,7 @@ public class PaymentController {
 
     @PostMapping("/direct-pay")
     public ApiResponse<OrderDtos.VnPayCallbackResult> handleDirectPay(
-            @RequestBody(required = false) OrderDtos.DirectPayRequest body
+            @Valid @RequestBody(required = false) OrderDtos.DirectPayRequest body
     ) {
         String orderCode = body == null ? null : body.getOrderCode();
         String bankCode = (body == null || body.getBankCode() == null) ? "NCB" : body.getBankCode();

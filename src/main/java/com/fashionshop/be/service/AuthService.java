@@ -86,7 +86,7 @@ public class AuthService {
 
                 User user = User.builder()
                                 .email(email)
-                                .fullName(request.getFullName().trim())
+                                .fullName(SlugUtils.normalizePersonName(request.getFullName()))
                                 .phone(request.getPhone() == null ? "" : request.getPhone().trim())
                                 .gender(Gender.fromString(request.getGender()))
                                 .dateOfBirth(request.getDateOfBirth())

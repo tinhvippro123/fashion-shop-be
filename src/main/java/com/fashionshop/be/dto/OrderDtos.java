@@ -1,9 +1,12 @@
 package com.fashionshop.be.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -63,13 +66,16 @@ public class OrderDtos {
         @NotBlank(message = "Loại giảm giá không được để trống")
         private String discountType; // PERCENTAGE or FIXED_AMOUNT
         @NotNull(message = "Giá trị giảm không được để trống")
+        @Digits(integer = 9, fraction = 0, message = "Giá trị giảm phải là số nguyên")
         @DecimalMin(value = "1", message = "Giá trị giảm phải lớn hơn 0")
         @DecimalMax(value = "50000000", message = "Giá trị giảm tối đa 50.000.000đ")
         private BigDecimal discountValue;
+        @Digits(integer = 9, fraction = 0, message = "Đơn tối thiểu phải là số nguyên VNĐ")
         @DecimalMin(value = "0", message = "Đơn tối thiểu không được âm")
         @DecimalMax(value = "100000000", message = "Đơn tối thiểu không vượt quá 100.000.000đ")
         private BigDecimal minOrderValue;
-        @DecimalMin(value = "0", message = "Mức giảm tối đa không được âm")
+        @Digits(integer = 9, fraction = 0, message = "Mức giảm tối đa phải là số nguyên VNĐ")
+        @DecimalMin(value = "1000", message = "Mức giảm tối đa phải từ 1.000đ trở lên")
         @DecimalMax(value = "50000000", message = "Mức giảm tối đa không vượt quá 50.000.000đ")
         private BigDecimal maxDiscountAmount;
         @NotNull(message = "Vui lòng chọn ngày bắt đầu")
@@ -80,6 +86,20 @@ public class OrderDtos {
         @Min(value = 1, message = "Số lượt sử dụng tối thiểu là 1")
         @Max(value = 100000, message = "Số lượt sử dụng tối đa là 100.000")
         private Integer usageLimit;
+
+        @JsonIgnore
+        @AssertTrue(message = "Đơn tối thiểu phải bằng 0đ hoặc từ 1.000đ trở lên")
+        public boolean isMinOrderStepValid() {
+            return minOrderValue == null
+                    || minOrderValue.signum() == 0
+                    || minOrderValue.compareTo(new BigDecimal("1000")) >= 0;
+        }
+
+        @JsonIgnore
+        @AssertTrue(message = "Ngày kết thúc phải sau thời điểm bắt đầu")
+        public boolean isDateRangeValid() {
+            return startDate == null || endDate == null || endDate.isAfter(startDate);
+        }
     }
 
     @Data
@@ -87,6 +107,7 @@ public class OrderDtos {
     @AllArgsConstructor
     public static class ValidateVoucherRequest {
         @NotBlank(message = "Vui lòng nhập mã giảm giá")
+        @Size(max = 20, message = "Mã giảm giá không vượt quá 20 ký tự")
         private String code;
         @NotNull(message = "Tổng tiền đơn hàng không hợp lệ")
         @DecimalMin(value = "0", message = "Tổng tiền đơn hàng không được âm")
@@ -122,8 +143,8 @@ public class OrderDtos {
     @AllArgsConstructor
     public static class CreateOrderRequest {
         @NotBlank(message = "Họ tên người nhận không được để trống")
-        @Size(min = 2, max = 40, message = "Họ tên người nhận phải từ 2 đến 40 ký tự")
-        @Pattern(regexp = "^[\\p{L}\\s]+$", message = "Họ tên người nhận chỉ được chứa chữ cái và khoảng trắng")
+        @Size(min = 2, max = 50, message = "Họ tên người nhận phải từ 2 đến 50 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}\\s'.-]+$", message = "Họ tên người nhận chỉ được chứa chữ cái và khoảng trắng")
         private String recipientName;
 
         @NotBlank(message = "Số điện thoại người nhận không được để trống")
@@ -270,8 +291,15 @@ public class OrderDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class DirectPayRequest {
+        @Size(max = 30, message = "Mã đơn hàng không vượt quá 30 ký tự")
+        @Pattern(regexp = "^$|^[A-Za-z0-9-]+$", message = "Mã đơn hàng không hợp lệ")
         private String orderCode;
+
+        @Size(max = 20, message = "Mã ngân hàng không vượt quá 20 ký tự")
+        @Pattern(regexp = "^$|^[A-Za-z0-9_-]+$", message = "Mã ngân hàng không hợp lệ")
         private String bankCode;
+
+        @Pattern(regexp = "^$|^0[35789]\\d{8}$", message = "Số điện thoại không hợp lệ")
         private String phone;
     }
 

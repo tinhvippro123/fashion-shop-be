@@ -57,6 +57,15 @@ public final class SlugUtils {
                 .trim();
     }
 
+    public static String normalizePersonName(String input) {
+        if (input == null) {
+            return "";
+        }
+        return Normalizer.normalize(input, Normalizer.Form.NFC)
+                .trim()
+                .replaceAll("\\s+", " ");
+    }
+
     public static String formatVnd(BigDecimal amount) {
         if (amount == null) {
             return "0 ₫";

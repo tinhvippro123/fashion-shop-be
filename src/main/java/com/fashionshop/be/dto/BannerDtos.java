@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -47,9 +48,11 @@ public class BannerDtos {
 
         @NotBlank(message = "Đường dẫn ảnh không được để trống")
         @Size(max = 500, message = "Đường dẫn ảnh không vượt quá 500 ký tự")
+        @Pattern(regexp = "^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh phải bắt đầu bằng / hoặc http(s)://")
         private String imageUrl;
 
         @Size(max = 300, message = "Đường dẫn đích không vượt quá 300 ký tự")
+        @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn đích phải bắt đầu bằng / hoặc http(s)://")
         private String targetUrl;
 
         @NotNull(message = "Vị trí banner không được để trống")
@@ -66,13 +69,15 @@ public class BannerDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class UpdateBannerRequest {
-        @Size(max = 100, message = "Tiêu đề banner không vượt quá 100 ký tự")
+        @Size(min = 2, max = 100, message = "Tiêu đề banner phải từ 2 đến 100 ký tự")
         private String title;
         @Size(max = 150, message = "Phụ đề banner không vượt quá 150 ký tự")
         private String subtitle;
         @Size(max = 500, message = "Đường dẫn ảnh không vượt quá 500 ký tự")
+        @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh phải bắt đầu bằng / hoặc http(s)://")
         private String imageUrl;
         @Size(max = 300, message = "Đường dẫn đích không vượt quá 300 ký tự")
+        @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn đích phải bắt đầu bằng / hoặc http(s)://")
         private String targetUrl;
         private BannerPosition position;
         @Min(value = 0, message = "Thứ tự hiển thị không được âm")

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -32,6 +33,7 @@ public class AdminDtos {
         private int quantity;
 
         @NotNull(message = "Giá vốn đơn vị không được để trống")
+        @Digits(integer = 9, fraction = 0, message = "Giá vốn đơn vị phải là số nguyên VNĐ")
         @DecimalMin(value = "1000", message = "Giá vốn đơn vị tối thiểu là 1.000đ")
         @DecimalMax(value = "100000000", message = "Giá vốn đơn vị không vượt quá 100.000.000đ")
         private BigDecimal unitCost;

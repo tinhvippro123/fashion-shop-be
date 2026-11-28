@@ -24,7 +24,7 @@ public class ContactService {
     @Transactional
     public ContactDtos.ContactResponseDto submitContact(ContactDtos.CreateContactRequest request) {
         ContactMessage contact = ContactMessage.builder()
-                .fullName(request.getFullName().trim())
+                .fullName(SlugUtils.normalizePersonName(request.getFullName()))
                 .email(request.getEmail().trim().toLowerCase())
                 .phone(request.getPhone() != null && !request.getPhone().isBlank() ? request.getPhone().trim() : null)
                 .subject(request.getSubject().trim())

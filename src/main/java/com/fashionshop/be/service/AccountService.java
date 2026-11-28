@@ -48,7 +48,7 @@ public class AccountService {
     public AuthDtos.UserDto updateProfile(AuthDtos.UpdateProfileRequest request) {
         User user = securityUtils.getCurrentUserRequired();
         user.updateProfile(
-                request.getFullName(),
+                request.getFullName() != null ? SlugUtils.normalizePersonName(request.getFullName()) : null,
                 request.getPhone(),
                 Gender.fromOptionalString(request.getGender()),
                 request.getDateOfBirth(),
@@ -105,7 +105,7 @@ public class AccountService {
 
         UserAddress address = UserAddress.builder()
                 .user(user)
-                .recipientName(request.getRecipientName().trim())
+                .recipientName(SlugUtils.normalizePersonName(request.getRecipientName()))
                 .phone(phoneInput)
                 .province(request.getProvince())
                 .district(request.getDistrict())
@@ -136,7 +136,7 @@ public class AccountService {
         );
         user.updateAddress(
                 id,
-                request.getRecipientName(),
+                SlugUtils.normalizePersonName(request.getRecipientName()),
                 request.getPhone(),
                 request.getProvince(),
                 request.getDistrict(),

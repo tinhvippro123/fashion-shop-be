@@ -1907,4 +1907,89 @@ class OopDomainAndPatternTest {
                     cleanedService.getSimpleName() + " must delegate DTO transformation to com.fashionshop.be.mapper");
         }
     }
+
+    @Test
+    void vietnameseValidationConventionsMustHoldAcrossDtosAndNormalizers() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+
+            // 1. Vietnamese person names: NFD combining marks, ethnic punctuation (H'Hen Niê), and up to 50 chars
+            String nfdName = java.text.Normalizer.normalize("Nguyễn Thị Huyền Trang", java.text.Normalizer.Form.NFD);
+            assertEquals("Nguyễn Thị Huyền Trang",
+                    com.fashionshop.be.service.SlugUtils.normalizePersonName("  " + nfdName + "  "));
+
+            var validContact = new com.fashionshop.be.dto.ContactDtos.CreateContactRequest(
+                    nfdName, "trang@luxe.vn", "0912345678", "Tư vấn size", "Cho mình hỏi mẫu đầm này còn size M không?"
+            );
+            assertTrue(validator.validate(validContact).isEmpty(), "NFD Vietnamese name must pass DTO validation");
+
+            var ethnicNameContact = new com.fashionshop.be.dto.ContactDtos.CreateContactRequest(
+                    "H'Hen Niê", "hhen@luxe.vn", "0987654321", "Hỗ trợ đơn hàng", "Mình cần kiểm tra thời gian giao hàng."
+            );
+            assertTrue(validator.validate(ethnicNameContact).isEmpty(), "Ethnic Vietnamese name with apostrophe must pass");
+
+            var longVnNameContact = new com.fashionshop.be.dto.ContactDtos.CreateContactRequest(
+                    "Nguyễn Ngọc Hoàng Huyền Phương Thảo Linh Đan", "dan@luxe.vn", "0901234567", "Tư vấn", "Nội dung liên hệ hợp lệ từ 10 ký tự."
+            );
+            assertTrue(validator.validate(longVnNameContact).isEmpty(), "44-char Vietnamese full name must pass 50-char limit");
+
+            var invalidPunctOnlyName = new com.fashionshop.be.dto.ContactDtos.CreateContactRequest(
+                    "---", "bad@luxe.vn", "0901234567", "Tư vấn", "Nội dung liên hệ hợp lệ từ 10 ký tự."
+            );
+            assertFalse(validator.validate(invalidPunctOnlyName).isEmpty(), "Punctuation-only name without letters must fail");
+
+            // 2. Vietnamese fashion attributes: FREE SIZE allowed, numeric-only Color rejected
+            var freeSizeDto = com.fashionshop.be.dto.CatalogDtos.SizeDto.builder()
+                    .name("FREE SIZE")
+                    .sortOrder(99)
+                    .build();
+            assertTrue(validator.validate(freeSizeDto).isEmpty(), "FREE SIZE with single space must pass SizeDto validation");
+
+            var numericColorDto = com.fashionshop.be.dto.CatalogDtos.ColorDto.builder()
+                    .name("12345")
+                    .hexCode("#111111")
+                    .build();
+            assertFalse(validator.validate(numericColorDto).isEmpty(), "Numeric-only color name must fail ColorDto validation");
+
+            var validVnColorDto = com.fashionshop.be.dto.CatalogDtos.ColorDto.builder()
+                    .name("Đỏ đô")
+                    .hexCode("#800020")
+                    .build();
+            assertTrue(validator.validate(validVnColorDto).isEmpty());
+
+            // 3. VNĐ integer currency & Voucher minOrder / date range rules
+            var fractionalImportItem = new com.fashionshop.be.dto.AdminDtos.StockImportItemRequest(
+                    1L, 10, new BigDecimal("150000.5")
+            );
+            assertFalse(validator.validate(fractionalImportItem).isEmpty(), "Fractional VNĐ unitCost must fail @Digits(fraction=0)");
+
+            LocalDateTime start = LocalDateTime.now().plusHours(1);
+            var oddMinOrderVoucher = new com.fashionshop.be.dto.OrderDtos.VoucherUpsertRequest(
+                    "SALE50K", "Giảm 50K", "FIXED_AMOUNT",
+                    new BigDecimal("50000"), new BigDecimal("500"), null,
+                    start, start.plusDays(7), 100
+            );
+            assertFalse(validator.validate(oddMinOrderVoucher).isEmpty(), "Sub-1000đ positive minOrderValue (500đ) must fail");
+
+            var zeroStartEndVoucher = new com.fashionshop.be.dto.OrderDtos.VoucherUpsertRequest(
+                    "SALE50K", "Giảm 50K", "FIXED_AMOUNT",
+                    new BigDecimal("50000"), BigDecimal.ZERO, null,
+                    start, start, 100
+            );
+            assertFalse(validator.validate(zeroStartEndVoucher).isEmpty(), "endDate equal to startDate must fail");
+
+            var validVoucherReq = new com.fashionshop.be.dto.OrderDtos.VoucherUpsertRequest(
+                    "SALE50K", "Giảm 50K", "FIXED_AMOUNT",
+                    new BigDecimal("50000"), new BigDecimal("200000"), null,
+                    start, start.plusDays(7), 100
+            );
+            assertTrue(validator.validate(validVoucherReq).isEmpty());
+
+            // 4. SyncCartRequest caps item quantity at 50
+            var overLimitSync = new com.fashionshop.be.dto.CartDtos.SyncCartRequest(
+                    List.of(new com.fashionshop.be.dto.CartDtos.SyncCartItem(1L, 51))
+            );
+            assertFalse(validator.validate(overLimitSync).isEmpty(), "SyncCartItem with quantity > 50 must fail");
+        }
+    }
 }

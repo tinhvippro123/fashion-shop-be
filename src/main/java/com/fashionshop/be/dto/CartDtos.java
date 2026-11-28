@@ -1,8 +1,10 @@
 package com.fashionshop.be.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -73,7 +75,11 @@ public class CartDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SyncCartItem {
+        @NotNull(message = "Mã biến thể không được để trống")
         private Long variantId;
+
+        @Min(value = 1, message = "Số lượng phải từ 1 trở lên")
+        @Max(value = 50, message = "Số lượng tối đa cho mỗi sản phẩm là 50")
         private int quantity;
     }
 
@@ -81,6 +87,8 @@ public class CartDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SyncCartRequest {
+        @Valid
+        @Size(max = 100, message = "Giỏ hàng tối đa 100 dòng sản phẩm")
         private List<SyncCartItem> items;
     }
 }

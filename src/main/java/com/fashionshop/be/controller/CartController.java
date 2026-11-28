@@ -50,7 +50,7 @@ public class CartController {
     }
 
     @PostMapping("/sync")
-    public ApiResponse<CartDtos.CartResponseDto> syncCart(@RequestBody CartDtos.SyncCartRequest request) {
+    public ApiResponse<CartDtos.CartResponseDto> syncCart(@Valid @RequestBody CartDtos.SyncCartRequest request) {
         return ApiResponse.ok("Đã đồng bộ giỏ hàng", cartService.syncCart(request));
     }
 }

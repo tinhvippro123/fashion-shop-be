@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -72,7 +73,9 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class ColorDto {
         private Long id;
-        @Size(max = 30, message = "Tên màu sắc không vượt quá 30 ký tự")
+        @NotBlank(message = "Tên màu sắc không được để trống")
+        @Size(min = 2, max = 30, message = "Tên màu sắc phải từ 2 đến 30 ký tự")
+        @Pattern(regexp = "^(?=.*\\p{L})[\\p{L}\\p{M}0-9\\s/-]+$", message = "Tên màu sắc phải chứa chữ cái và không gồm ký tự đặc biệt")
         private String name;
         @Pattern(regexp = "^$|^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", message = "Mã màu Hex không hợp lệ (VD: #111111)")
         private String hexCode;
@@ -84,8 +87,9 @@ public class CatalogDtos {
     @AllArgsConstructor
     public static class SizeDto {
         private Long id;
-        @Size(max = 15, message = "Tên kích thước không vượt quá 15 ký tự")
-        @Pattern(regexp = "^$|^[A-Za-z0-9/_-]+$", message = "Tên kích thước chỉ chứa chữ cái không dấu, số hoặc dấu gạch")
+        @NotBlank(message = "Tên kích thước không được để trống")
+        @Size(min = 1, max = 15, message = "Tên kích thước phải từ 1 đến 15 ký tự")
+        @Pattern(regexp = "^[A-Za-z0-9/_-]+(?:\\s[A-Za-z0-9/_-]+)*$", message = "Tên kích thước chỉ chứa chữ cái không dấu, số, khoảng trắng đơn hoặc dấu gạch")
         private String name;
         @Min(value = 0, message = "Thứ tự sắp xếp không được âm")
         @Max(value = 99, message = "Thứ tự sắp xếp tối đa là 99")
@@ -151,9 +155,11 @@ public class CatalogDtos {
         @Size(max = 40, message = "Mã SKU không vượt quá 40 ký tự")
         @Pattern(regexp = "^$|^[A-Za-z0-9_-]+$", message = "Mã SKU chỉ chứa chữ không dấu, số, dấu gạch ngang hoặc gạch dưới")
         private String sku;
+        @Digits(integer = 9, fraction = 0, message = "Giá biến thể phải là số nguyên VNĐ")
         @DecimalMin(value = "0", message = "Giá biến thể không được âm")
         @DecimalMax(value = "100000000", message = "Giá biến thể không vượt quá 100.000.000đ")
         private BigDecimal price;
+        @Digits(integer = 9, fraction = 0, message = "Giá vốn phải là số nguyên VNĐ")
         @DecimalMin(value = "0", message = "Giá vốn không được âm")
         @DecimalMax(value = "100000000", message = "Giá vốn không vượt quá 100.000.000đ")
         private BigDecimal costPrice;
@@ -213,6 +219,7 @@ public class CatalogDtos {
         private String material;
         @Size(max = 500, message = "Hướng dẫn bảo quản không vượt quá 500 ký tự")
         private String careInstructions;
+        @Digits(integer = 9, fraction = 0, message = "Giá bán phải là số nguyên VNĐ")
         @DecimalMin(value = "0", message = "Giá bán không được âm")
         @DecimalMax(value = "100000000", message = "Giá bán không vượt quá 100.000.000đ")
         private BigDecimal price;
