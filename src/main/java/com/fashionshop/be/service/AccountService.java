@@ -158,10 +158,11 @@ public class AccountService {
     @Transactional(readOnly = true)
     public List<CatalogDtos.ProductResponseDto> getMyWishlist() {
         User user = securityUtils.getCurrentUserRequired();
-        return wishlistRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
+        List<Product> products = wishlistRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
-                .map(w -> catalogService.toProductDto(w.getProduct(), false))
+                .map(Wishlist::getProduct)
                 .toList();
+        return catalogService.toProductDtos(products, false);
     }
 
     @Transactional

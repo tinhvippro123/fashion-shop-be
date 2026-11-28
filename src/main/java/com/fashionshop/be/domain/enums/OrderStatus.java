@@ -10,7 +10,7 @@ import java.util.Set;
  * through a capability target instantiated privately inside Order.transitionTo().
  */
 public enum OrderStatus {
-    PENDING {
+    PENDING("pending") {
         @Override
         public Set<OrderStatus> allowedNextStatuses() {
             return EnumSet.of(PROCESSING, CANCELLED);
@@ -21,7 +21,7 @@ public enum OrderStatus {
             // Initial state — no entry timestamp mutation required
         }
     },
-    PROCESSING {
+    PROCESSING("pending") {
         @Override
         public Set<OrderStatus> allowedNextStatuses() {
             return EnumSet.of(SHIPPING, CANCELLED);
@@ -32,7 +32,7 @@ public enum OrderStatus {
             target.onEnterProcessing(now);
         }
     },
-    SHIPPING {
+    SHIPPING("shipping") {
         @Override
         public Set<OrderStatus> allowedNextStatuses() {
             return EnumSet.of(COMPLETED, CANCELLED);
@@ -43,7 +43,7 @@ public enum OrderStatus {
             target.onEnterShipping(now);
         }
     },
-    COMPLETED {
+    COMPLETED("completed") {
         @Override
         public Set<OrderStatus> allowedNextStatuses() {
             return EnumSet.noneOf(OrderStatus.class);
@@ -54,7 +54,7 @@ public enum OrderStatus {
             target.onEnterCompleted(now);
         }
     },
-    CANCELLED {
+    CANCELLED("cancelled") {
         @Override
         public Set<OrderStatus> allowedNextStatuses() {
             return EnumSet.noneOf(OrderStatus.class);
@@ -65,6 +65,16 @@ public enum OrderStatus {
             target.onEnterCancelled(now, reason);
         }
     };
+
+    private final String dashboardStatusKey;
+
+    OrderStatus(String dashboardStatusKey) {
+        this.dashboardStatusKey = dashboardStatusKey;
+    }
+
+    public String getDashboardStatusKey() {
+        return this.dashboardStatusKey;
+    }
 
     public interface StateTransitionTarget {
         void onEnterProcessing(LocalDateTime now);

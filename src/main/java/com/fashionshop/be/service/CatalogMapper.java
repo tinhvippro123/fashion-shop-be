@@ -253,12 +253,7 @@ public class CatalogMapper {
     }
 
     public static OrderDtos.VoucherDto toVoucherDto(Voucher v) {
-        String uiStatus = switch (v.resolvePhase(LocalDateTime.now())) {
-            case CANCELLED -> "Đã hủy";
-            case ENDED -> "Đã kết thúc";
-            case UPCOMING -> "Sắp diễn ra";
-            case RUNNING -> "Đang diễn ra";
-        };
+        String uiStatus = v.resolvePhase(LocalDateTime.now()).getDisplayName();
 
         String formattedDiscount = v.getDiscountType().formatBenefit(
                 v.getDiscountValue(),

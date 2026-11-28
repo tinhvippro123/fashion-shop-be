@@ -73,7 +73,7 @@ public class OrderService {
     public OrderDtos.OrderResponseDto createOrder(OrderDtos.CreateOrderRequest request, String clientIp) {
         User currentUser = securityUtils.getCurrentUserOptional().orElse(null);
 
-        PaymentMethod paymentMethod = parsePaymentMethod(request.getPaymentMethod());
+        PaymentMethod paymentMethod = PaymentMethod.fromString(request.getPaymentMethod());
         String orderCode = Order.generateOrderCode(LocalDateTime.now());
 
         String recipientPhone = request.getRecipientPhone() != null ? request.getRecipientPhone().trim() : "";
@@ -329,17 +329,6 @@ public class OrderService {
                 ? new HashSet<>(reviewRepository.findReviewedProductIdsByUserId(order.getUser().getId()))
                 : Collections.emptySet();
         return orderMapper.toOrderDto(order, reviewedProductIds, includeAdminPayload);
-    }
-
-    private PaymentMethod parsePaymentMethod(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return PaymentMethod.COD;
-        }
-        try {
-            return PaymentMethod.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            return PaymentMethod.COD;
-        }
     }
 
     private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone, String shippingAddress) {

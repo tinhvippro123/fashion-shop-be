@@ -16,7 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Single Responsibility Service:
@@ -30,11 +33,28 @@ public class AdminCustomerService {
     private final UserRepository userRepository;
     private final OrderRepository orderRepository;
 
+    private record CustomerOrderSummary(int totalOrders, BigDecimal totalSpent) {
+        static final CustomerOrderSummary EMPTY = new CustomerOrderSummary(0, BigDecimal.ZERO);
+    }
+
     @Transactional(readOnly = true)
     public List<AdminDtos.CustomerDto> getAllCustomers() {
-        return userRepository.findByRoleOrderByCreatedAtDesc(Role.CUSTOMER)
-                .stream()
-                .map(u -> toCustomerDto(u, false))
+        List<User> customers = userRepository.findByRoleOrderByCreatedAtDesc(Role.CUSTOMER);
+        if (customers.isEmpty()) {
+            return List.of();
+        }
+        List<Long> userIds = customers.stream()
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, CustomerOrderSummary> statsByUser = loadOrderSummariesByUserIds(userIds);
+        return customers.stream()
+                .map(u -> buildCustomerDto(
+                        u,
+                        statsByUser.getOrDefault(u.getId(), CustomerOrderSummary.EMPTY),
+                        List.of(),
+                        List.of()
+                ))
                 .toList();
     }
 
@@ -42,7 +62,7 @@ public class AdminCustomerService {
     public AdminDtos.CustomerDto getCustomerDetail(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.USER_NOT_FOUND));
-        return toCustomerDto(user, true);
+        return toCustomerDetailDto(user);
     }
 
     @Transactional
@@ -54,20 +74,33 @@ public class AdminCustomerService {
         } else {
             user.unlockAccount();
         }
-        return toCustomerDto(userRepository.save(user), true);
+        return toCustomerDetailDto(userRepository.save(user));
     }
 
-    private AdminDtos.CustomerDto toCustomerDto(User user, boolean includeDetails) {
+    private Map<Long, CustomerOrderSummary> loadOrderSummariesByUserIds(List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, CustomerOrderSummary> summaries = new HashMap<>();
+        for (Object[] row : orderRepository.summarizeOrdersByUserIds(userIds, OrderStatus.CANCELLED)) {
+            if (row != null && row.length >= 3 && row[0] != null) {
+                Long userId = ((Number) row[0]).longValue();
+                int count = row[1] != null ? ((Number) row[1]).intValue() : 0;
+                BigDecimal spent = row[2] != null ? (BigDecimal) row[2] : BigDecimal.ZERO;
+                summaries.put(userId, new CustomerOrderSummary(count, spent));
+            }
+        }
+        return summaries;
+    }
+
+    private AdminDtos.CustomerDto toCustomerDetailDto(User user) {
         List<Order> userOrders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
         BigDecimal totalSpent = userOrders.stream()
                 .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
                 .map(Order::getTotalAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        String tier = CustomerTier.fromTotalSpent(totalSpent).getDisplayName();
-
-        List<AdminDtos.CustomerAddressItemDto> addrs = includeDetails
-                ? user.getAddressesSorted().stream()
+        List<AdminDtos.CustomerAddressItemDto> addrs = user.getAddressesSorted().stream()
                 .map(a -> AdminDtos.CustomerAddressItemDto.builder()
                         .id(a.getId())
                         .recipientName(a.getRecipientName())
@@ -75,11 +108,9 @@ public class AdminCustomerService {
                         .address(a.getFullAddress())
                         .phone(a.getPhone())
                         .build())
-                .toList()
-                : List.of();
+                .toList();
 
-        List<AdminDtos.CustomerOrderHistoryDto> history = includeDetails
-                ? userOrders.stream()
+        List<AdminDtos.CustomerOrderHistoryDto> history = userOrders.stream()
                 .map(o -> AdminDtos.CustomerOrderHistoryDto.builder()
                         .id(o.getOrderCode())
                         .date(SlugUtils.formatDate(o.getCreatedAt()))
@@ -87,9 +118,18 @@ public class AdminCustomerService {
                         .total(SlugUtils.formatVnd(o.getTotalAmount()))
                         .items(o.getItems().size())
                         .build())
-                .toList()
-                : List.of();
+                .toList();
 
+        return buildCustomerDto(user, new CustomerOrderSummary(userOrders.size(), totalSpent), addrs, history);
+    }
+
+    private AdminDtos.CustomerDto buildCustomerDto(
+            User user,
+            CustomerOrderSummary summary,
+            List<AdminDtos.CustomerAddressItemDto> addrs,
+            List<AdminDtos.CustomerOrderHistoryDto> history
+    ) {
+        String tier = CustomerTier.fromTotalSpent(summary.totalSpent()).getDisplayName();
         return AdminDtos.CustomerDto.builder()
                 .id(String.valueOf(user.getId()))
                 .numericId(user.getId())
@@ -98,10 +138,10 @@ public class AdminCustomerService {
                 .phone(user.getPhone() == null || user.getPhone().isBlank() ? "Chưa cập nhật" : user.getPhone())
                 .gender(user.getGender())
                 .dateOfBirth(user.getDateOfBirth() == null ? null : user.getDateOfBirth().toString())
-                .orders(userOrders.size())
-                .totalOrders(userOrders.size())
-                .totalSpent(SlugUtils.formatVnd(totalSpent))
-                .totalSpentRaw(totalSpent)
+                .orders(summary.totalOrders())
+                .totalOrders(summary.totalOrders())
+                .totalSpent(SlugUtils.formatVnd(summary.totalSpent()))
+                .totalSpentRaw(summary.totalSpent())
                 .tier(tier)
                 .accountStatus(user.getStatus() == null ? UserStatus.ACTIVE.name() : user.getStatus().name())
                 .joinedDate(SlugUtils.formatDate(user.getCreatedAt()))

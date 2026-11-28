@@ -23,6 +23,10 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("SELECT r.product.id, COUNT(r.id), AVG(r.rating) FROM Review r WHERE r.isVisible = true GROUP BY r.product.id")
     List<Object[]> findReviewStatsGrouped();
 
+    @Query("SELECT r.product.id, COUNT(r.id), AVG(r.rating) FROM Review r " +
+            "WHERE r.isVisible = true AND r.product.id IN :productIds GROUP BY r.product.id")
+    List<Object[]> findReviewStatsByProductIds(@Param("productIds") Collection<Long> productIds);
+
     @Query("SELECT AVG(r.rating) FROM Review r WHERE r.product.id = :productId AND r.isVisible = true")
     Double findAverageRatingByProductId(@Param("productId") Long productId);
 }

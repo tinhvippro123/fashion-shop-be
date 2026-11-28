@@ -285,6 +285,10 @@ public class CatalogService {
         return productStatsService.mapSingleProductWithStats(p, includeAdminPayload);
     }
 
+    public List<CatalogDtos.ProductResponseDto> toProductDtos(List<Product> products, boolean includeAdminPayload) {
+        return productStatsService.mapProductsWithStats(products, includeAdminPayload);
+    }
+
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload, double avgRating, int reviewCount, int soldCount) {
         return catalogMapper.toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
     }

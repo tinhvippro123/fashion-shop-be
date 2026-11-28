@@ -118,12 +118,7 @@ public class AnalyticsService {
         List<AdminDtos.RecentOrderSummaryDto> recentOrders = allOrders.stream()
                 .limit(6)
                 .map(o -> {
-                    String mappedStatus = switch (o.getStatus()) {
-                        case PENDING, PROCESSING -> "pending";
-                        case SHIPPING -> "shipping";
-                        case COMPLETED -> "completed";
-                        case CANCELLED -> "cancelled";
-                    };
+                    String mappedStatus = o.getStatus().getDashboardStatusKey();
                     String initials = buildInitials(o.getRecipientName());
                     return AdminDtos.RecentOrderSummaryDto.builder()
                             .id(o.getOrderCode())

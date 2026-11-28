@@ -1586,4 +1586,50 @@ class OopDomainAndPatternTest {
                 assertThrows(BusinessException.class,
                         () -> com.fashionshop.be.domain.enums.VoucherAction.fromString("UNKNOWN")).getErrorCode());
     }
+
+    @Test
+    void strictPaymentMethodPolicyEnumsReadOnlySnapshotReposAndAfterCommitEmailObserverMustHold() throws Exception {
+        // 1. PaymentMethod.fromString enforces strict domain validation (defaults blank to COD, rejects unknown gateways)
+        assertEquals(PaymentMethod.COD, PaymentMethod.fromString(null));
+        assertEquals(PaymentMethod.COD, PaymentMethod.fromString("   "));
+        assertEquals(PaymentMethod.VNPAY, PaymentMethod.fromString(" vnpay "));
+        assertEquals(PaymentMethod.BANK_TRANSFER, PaymentMethod.fromString("bank_transfer"));
+        assertEquals(ErrorCode.PAYMENT_INVALID,
+                assertThrows(BusinessException.class, () -> PaymentMethod.fromString("MOMO_UNKNOWN")).getErrorCode());
+
+        // 2. VoucherPhase & OrderStatus encapsulate display/dashboard labels (eliminating external switch-cases)
+        assertEquals("Đã hủy", VoucherPhase.CANCELLED.getDisplayName());
+        assertEquals("Đã kết thúc", VoucherPhase.ENDED.getDisplayName());
+        assertEquals("Sắp diễn ra", VoucherPhase.UPCOMING.getDisplayName());
+        assertEquals("Đang diễn ra", VoucherPhase.RUNNING.getDisplayName());
+
+        assertEquals("pending", OrderStatus.PENDING.getDashboardStatusKey());
+        assertEquals("pending", OrderStatus.PROCESSING.getDashboardStatusKey());
+        assertEquals("shipping", OrderStatus.SHIPPING.getDashboardStatusKey());
+        assertEquals("completed", OrderStatus.COMPLETED.getDashboardStatusKey());
+        assertEquals("cancelled", OrderStatus.CANCELLED.getDashboardStatusKey());
+
+        // 3. Composition child snapshot repositories (OrderItemRepository & StockImportItemRepository)
+        // must be read-only Spring Data Repositories (zero save/delete mutators exposed outside Aggregate Roots)
+        for (Class<?> readOnlyRepo : List.of(
+                com.fashionshop.be.repository.OrderItemRepository.class,
+                com.fashionshop.be.repository.StockImportItemRepository.class
+        )) {
+            assertFalse(org.springframework.data.jpa.repository.JpaRepository.class.isAssignableFrom(readOnlyRepo),
+                    readOnlyRepo.getSimpleName() + " must not extend JpaRepository to prevent Aggregate Root write bypass");
+            boolean exposesWriteMutators = Arrays.stream(readOnlyRepo.getMethods())
+                    .anyMatch(m -> m.getName().startsWith("save") || m.getName().startsWith("delete"));
+            assertFalse(exposesWriteMutators,
+                    readOnlyRepo.getSimpleName() + " must be strictly read-only without save*/delete* methods");
+        }
+
+        // 4. EmailService OrderStatusChangedEvent observer must run AFTER_COMMIT to avoid sending emails on rolled-back transactions
+        java.lang.reflect.Method emailListener = com.fashionshop.be.service.EmailService.class
+                .getMethod("onOrderStatusChanged", OrderStatusChangedEvent.class);
+        org.springframework.transaction.event.TransactionalEventListener txListener =
+                emailListener.getAnnotation(org.springframework.transaction.event.TransactionalEventListener.class);
+        assertNotNull(txListener, "EmailService.onOrderStatusChanged must use @TransactionalEventListener");
+        assertEquals(org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, txListener.phase(),
+                "EmailService must dispatch completion emails only AFTER_COMMIT");
+    }
 }
