@@ -1,15 +1,13 @@
 package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Cart;
-import com.fashionshop.be.domain.entity.CartItem;
-import com.fashionshop.be.domain.entity.Product;
-import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.dto.CartDtos;
 import com.fashionshop.be.event.ProductVariantRemovedEvent;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.CartMapper;
 import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.security.SecurityUtils;
@@ -19,8 +17,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -31,6 +27,7 @@ public class CartService {
     private final CartRepository cartRepository;
     private final ProductVariantRepository productVariantRepository;
     private final SecurityUtils securityUtils;
+    private final CartMapper cartMapper;
 
     @Transactional
     public Cart getOrCreateCart(User user) {
@@ -42,7 +39,7 @@ public class CartService {
     public CartDtos.CartResponseDto getMyCart() {
         User user = securityUtils.getCurrentUserRequired();
         Cart cart = getOrCreateCart(user);
-        return toCartResponseDto(cart);
+        return cartMapper.toCartResponseDto(cart);
     }
 
     @Transactional
@@ -55,7 +52,7 @@ public class CartService {
 
         cart.addOrIncreaseVariant(variant, request.getQuantity());
         Cart saved = cartRepository.saveAndFlush(cart);
-        return toCartResponseDto(saved);
+        return cartMapper.toCartResponseDto(saved);
     }
 
     @Transactional
@@ -65,7 +62,7 @@ public class CartService {
 
         cart.updateItemQuantity(itemId, request.getQuantity());
         Cart saved = cartRepository.saveAndFlush(cart);
-        return toCartResponseDto(saved);
+        return cartMapper.toCartResponseDto(saved);
     }
 
     @Transactional
@@ -75,7 +72,7 @@ public class CartService {
 
         cart.removeItemById(itemId);
         Cart saved = cartRepository.saveAndFlush(cart);
-        return toCartResponseDto(saved);
+        return cartMapper.toCartResponseDto(saved);
     }
 
     @Transactional
@@ -84,18 +81,18 @@ public class CartService {
         Cart cart = getOrCreateCart(user);
         cart.clear();
         Cart saved = cartRepository.saveAndFlush(cart);
-        return toCartResponseDto(saved);
+        return cartMapper.toCartResponseDto(saved);
     }
 
     @EventListener
     @Transactional
     public void onProductVariantRemoved(ProductVariantRemovedEvent event) {
-        if (event == null || event.variantId() == null) {
+        if (event == null || event.variantIds().isEmpty()) {
             return;
         }
-        List<Cart> affectedCarts = cartRepository.findAllContainingVariantId(event.variantId());
+        List<Cart> affectedCarts = cartRepository.findAllContainingVariantIds(event.variantIds());
         for (Cart cart : affectedCarts) {
-            if (cart.removeItemsByVariantId(event.variantId())) {
+            if (cart.removeItemsByVariantIds(event.variantIds())) {
                 cartRepository.saveAndFlush(cart);
             }
         }
@@ -107,57 +104,28 @@ public class CartService {
         Cart cart = getOrCreateCart(user);
 
         if (request != null && request.getItems() != null && !request.getItems().isEmpty()) {
+            java.util.Set<Long> variantIds = new java.util.LinkedHashSet<>();
             for (CartDtos.SyncCartItem syncItem : request.getItems()) {
-                if (syncItem.getVariantId() == null || syncItem.getQuantity() <= 0) {
-                    continue;
+                if (syncItem != null && syncItem.getVariantId() != null && syncItem.getQuantity() > 0) {
+                    variantIds.add(syncItem.getVariantId());
                 }
-                ProductVariant variant = productVariantRepository.findById(syncItem.getVariantId()).orElse(null);
-                cart.syncVariant(variant, syncItem.getQuantity(), 50);
             }
-            cart = cartRepository.saveAndFlush(cart);
+            if (!variantIds.isEmpty()) {
+                java.util.Map<Long, ProductVariant> variantsById = new java.util.HashMap<>();
+                for (ProductVariant pv : productVariantRepository.findAllWithDetailsByIdIn(variantIds)) {
+                    variantsById.put(pv.getId(), pv);
+                }
+                for (CartDtos.SyncCartItem syncItem : request.getItems()) {
+                    if (syncItem == null || syncItem.getVariantId() == null || syncItem.getQuantity() <= 0) {
+                        continue;
+                    }
+                    ProductVariant variant = variantsById.get(syncItem.getVariantId());
+                    cart.syncVariant(variant, syncItem.getQuantity(), 50);
+                }
+                cart = cartRepository.saveAndFlush(cart);
+            }
         }
 
-        return toCartResponseDto(cart);
-    }
-
-    private CartDtos.CartResponseDto toCartResponseDto(Cart cart) {
-        List<CartDtos.CartItemDto> itemDtos = new ArrayList<>();
-
-        for (CartItem item : cart.getItems()) {
-            ProductVariant variant = item.getVariant();
-            ProductColor pc = variant.getProductColor();
-            Product product = pc.getProduct();
-
-            BigDecimal basePrice = variant.getBaseSellingPrice();
-            BigDecimal unitPrice = variant.getEffectivePrice();
-            BigDecimal lineTotal = item.getLineTotal();
-            String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
-
-            itemDtos.add(CartDtos.CartItemDto.builder()
-                    .id(item.getId())
-                    .variantId(variant.getId())
-                    .productId(product.getId())
-                    .productName(product.getName())
-                    .productSlug(product.getSlug())
-                    .colorId(pc.getId())
-                    .colorName(pc.getColor().getName())
-                    .sizeName(variant.getSize().getName())
-                    .sku(variant.getSku())
-                    .imageUrl(img)
-                    .unitPrice(unitPrice)
-                    .originalPrice(basePrice)
-                    .discountPercent(product.getDiscountPercent())
-                    .quantity(item.getQuantity())
-                    .stock(variant.getStock())
-                    .lineTotal(lineTotal)
-                    .build());
-        }
-
-        // GRASP Information Expert: Cart aggregate computes its own totalItems and totalPrice
-        return CartDtos.CartResponseDto.builder()
-                .items(itemDtos)
-                .totalItems(cart.getTotalItems())
-                .totalPrice(cart.getTotalPrice())
-                .build();
+        return cartMapper.toCartResponseDto(cart);
     }
 }

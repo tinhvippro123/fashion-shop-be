@@ -16,6 +16,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -53,13 +58,27 @@ public class StockImportService {
                 creatorEmail
         );
 
+        Set<Long> requestedVariantIds = request.getItems().stream()
+                .map(AdminDtos.StockImportItemRequest::getVariantId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        if (!requestedVariantIds.isEmpty()) {
+            productVariantRepository.findAllByIdInForUpdate(requestedVariantIds);
+        }
+        Map<Long, ProductVariant> variantsById = requestedVariantIds.isEmpty()
+                ? Map.of()
+                : productVariantRepository.findAllWithDetailsByIdIn(requestedVariantIds).stream()
+                        .collect(Collectors.toMap(ProductVariant::getId, pv -> pv));
+
         for (AdminDtos.StockImportItemRequest itemReq : request.getItems()) {
-            ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())
-                    .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
+            ProductVariant variant = variantsById.get(itemReq.getVariantId());
+            if (variant == null) {
+                throw new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND);
+            }
 
             // OOP Encapsulation: ProductVariant updates stock/WAC; StockImportItem computes its own subtotal
             variant.importStock(itemReq.getQuantity(), itemReq.getUnitCost());
-            productVariantRepository.save(variant);
 
             stockImport.addItem(StockImportItem.builder()
                     .variant(variant)

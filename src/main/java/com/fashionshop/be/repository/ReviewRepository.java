@@ -1,6 +1,7 @@
 package com.fashionshop.be.repository;
 
 import com.fashionshop.be.domain.entity.Review;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -9,7 +10,10 @@ import java.util.Collection;
 import java.util.List;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
+    @EntityGraph(attributePaths = {"user", "product"})
     List<Review> findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(Long productId);
+
+    @EntityGraph(attributePaths = {"user", "product"})
     List<Review> findAllByOrderByCreatedAtDesc();
     long countByProductIdAndIsVisibleTrue(Long productId);
     boolean existsByUserIdAndProductId(Long userId, Long productId);

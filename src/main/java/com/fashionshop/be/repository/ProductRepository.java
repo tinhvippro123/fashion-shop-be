@@ -9,18 +9,22 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
-    @EntityGraph(attributePaths = {"category"})
+    @Override
+    @EntityGraph(attributePaths = {"category", "category.parent"})
+    Optional<Product> findById(Long id);
+
+    @EntityGraph(attributePaths = {"category", "category.parent"})
     Optional<Product> findBySlug(String slug);
 
-    @EntityGraph(attributePaths = {"category"})
+    @EntityGraph(attributePaths = {"category", "category.parent"})
     Optional<Product> findFirstBySkuPrefixIgnoreCase(String skuPrefix);
 
     boolean existsBySlug(String slug);
 
-    @EntityGraph(attributePaths = {"category"})
+    @EntityGraph(attributePaths = {"category", "category.parent"})
     List<Product> findByIsActiveTrueOrderByCreatedAtDesc();
 
-    @EntityGraph(attributePaths = {"category"})
+    @EntityGraph(attributePaths = {"category", "category.parent"})
     List<Product> findAllByOrderByCreatedAtDesc();
 
     long countByCategoryId(Long categoryId);

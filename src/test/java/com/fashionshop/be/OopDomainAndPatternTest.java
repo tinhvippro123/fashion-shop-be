@@ -1719,4 +1719,86 @@ class OopDomainAndPatternTest {
                 .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers()));
         assertFalse(catalogHasPublicStaticMethods, "CatalogService must not expose leftover static helper methods");
     }
+
+    @Test
+    void pureCartMapperAndAfterCommitIsolatedNotificationObserverMustHold() throws Exception {
+        // 1. SRP: CartMapper must live in com.fashionshop.be.mapper with zero Repository dependencies,
+        // and CartService must delegate DTO conversion to CartMapper instead of private toCartResponseDto
+        Class<?> cartMapperClass = org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> Class.forName("com.fashionshop.be.mapper.CartMapper"),
+                "CartMapper must exist in dedicated com.fashionshop.be.mapper package"
+        );
+        boolean cartMapperHasRepositories = Arrays.stream(cartMapperClass.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
+        assertFalse(cartMapperHasRepositories, "CartMapper must be a pure mapper without Repository dependencies");
+
+        boolean cartServiceInjectsCartMapper = Arrays.stream(com.fashionshop.be.service.CartService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == cartMapperClass);
+        assertTrue(cartServiceInjectsCartMapper, "CartService must inject CartMapper (SRP)");
+
+        boolean cartServiceEmbedsDtoMapping = Arrays.stream(com.fashionshop.be.service.CartService.class.getDeclaredMethods())
+                .anyMatch(m -> m.getName().equals("toCartResponseDto"));
+        assertFalse(cartServiceEmbedsDtoMapping, "CartService must delegate toCartResponseDto to CartMapper");
+
+        // Verify CartMapper pure transformation behavior on domain Cart aggregate
+        Category cat = Category.builder().name("Nữ").slug("nu").isActive(true).build();
+        Product dress = Product.builder()
+                .category(cat)
+                .name("Đầm Lụa Satin")
+                .slug("dam-lua-satin")
+                .basePrice(new BigDecimal("1000000"))
+                .discountPercent(20)
+                .isActive(true)
+                .build();
+        ReflectionTestUtils.setField(dress, "id", 11L);
+        ProductColor rubyColor = ProductColor.builder()
+                .color(Color.builder().name("Đỏ Ruby").hexCode("#A61C1C").build())
+                .isActive(true)
+                .build();
+        ReflectionTestUtils.setField(rubyColor, "id", 22L);
+        rubyColor.addImage(ProductImage.builder().imageUrl("/img/satin-ruby.jpg").displayOrder(0).build());
+        ProductVariant variantS = ProductVariant.builder()
+                .size(Size.builder().name("S").sortOrder(1).build())
+                .sku("DLS-RUBY-S")
+                .price(BigDecimal.ZERO)
+                .stock(8)
+                .build();
+        ReflectionTestUtils.setField(variantS, "id", 33L);
+        rubyColor.addVariant(variantS);
+        dress.addProductColor(rubyColor);
+
+        User owner = User.builder().email("mapper@luxe.vn").passwordHash("h").fullName("Cart Owner").build();
+        Cart cart = Cart.builder().user(owner).build();
+        cart.addOrIncreaseVariant(variantS, 2);
+
+        Object mapperInstance = cartMapperClass.getDeclaredConstructor().newInstance();
+        com.fashionshop.be.dto.CartDtos.CartResponseDto mappedCart =
+                (com.fashionshop.be.dto.CartDtos.CartResponseDto) cartMapperClass
+                        .getMethod("toCartResponseDto", Cart.class)
+                        .invoke(mapperInstance, cart);
+
+        assertEquals(1, mappedCart.getItems().size());
+        assertEquals(2, mappedCart.getTotalItems());
+        assertEquals(0, new BigDecimal("1600000").compareTo(mappedCart.getTotalPrice()));
+        assertEquals("/img/satin-ruby.jpg", mappedCart.getItems().get(0).getImageUrl());
+        assertEquals("Đỏ Ruby", mappedCart.getItems().get(0).getColorName());
+        assertEquals("S", mappedCart.getItems().get(0).getSizeName());
+
+        // 2. Observer Transaction Isolation: NotificationService.onOrderStatusChanged must run AFTER_COMMIT
+        // and isolate persistence inside a PROPAGATION_REQUIRES_NEW TransactionTemplate
+        java.lang.reflect.Method notifListener = com.fashionshop.be.service.NotificationService.class
+                .getMethod("onOrderStatusChanged", OrderStatusChangedEvent.class);
+        org.springframework.transaction.event.TransactionalEventListener notifTxEvent =
+                notifListener.getAnnotation(org.springframework.transaction.event.TransactionalEventListener.class);
+        assertNotNull(notifTxEvent, "NotificationService.onOrderStatusChanged must use @TransactionalEventListener");
+        assertEquals(org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, notifTxEvent.phase(),
+                "NotificationService must persist order notifications AFTER_COMMIT");
+        assertTrue(notifTxEvent.fallbackExecution(),
+                "NotificationService must enable fallbackExecution for non-transactional event publishers");
+
+        boolean hasIsolatedRequiresNewTemplate = Arrays.stream(com.fashionshop.be.service.NotificationService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == org.springframework.transaction.support.TransactionTemplate.class);
+        assertTrue(hasIsolatedRequiresNewTemplate,
+                "NotificationService must isolate AFTER_COMMIT persistence via REQUIRES_NEW TransactionTemplate");
+    }
 }

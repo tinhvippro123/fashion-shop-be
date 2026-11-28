@@ -58,6 +58,15 @@ public class AdminProductService {
     private record PendingInitialStock(ProductVariant variant, int quantity, BigDecimal unitCost) {
     }
 
+    private record PreparedVariantInput(
+            CatalogDtos.AdminVariantPayloadDto payload,
+            String colorName,
+            String colorKey,
+            String sizeUpper,
+            String normalizedCandidateSku
+    ) {
+    }
+
     @Transactional(readOnly = true)
     public List<CatalogDtos.ProductResponseDto> getAllAdminProducts() {
         Map<Long, double[]> reviewStats = productStatsService.loadReviewStats();
@@ -82,7 +91,7 @@ public class AdminProductService {
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
-        return productVariantRepository.findAll().stream()
+        return productVariantRepository.findAllWithDetails().stream()
                 .filter(v -> v.getProductColor() != null && v.getProductColor().isActive())
                 .map(v -> catalogMapper.toVariantDto(v, true))
                 .toList();
@@ -241,7 +250,11 @@ public class AdminProductService {
             Size defaultSize = attributeService.getOrCreateSize("Freesize");
             ProductColor pc = ProductColor.builder().color(defaultColor).isActive(false).build();
             pc.replaceImages(fallbackImages);
-            String sku = ensureUniqueSku(product.getSkuPrefix() + "-DRAFT", batchSkus);
+            String draftCandidate = normalizeCandidateSku(product.getSkuPrefix() + "-DRAFT");
+            Set<String> existingDraftSkus = new HashSet<>(
+                    productVariantRepository.findExistingUpperSkusIn(Set.of(draftCandidate.toUpperCase(Locale.ROOT)))
+            );
+            String sku = ensureUniqueSku(draftCandidate, batchSkus, existingDraftSkus);
             BigDecimal defaultCost = ProductVariant.estimateDefaultCostPrice(resolvedBasePrice);
             ProductVariant draftVariant = ProductVariant.builder()
                     .size(defaultSize)
@@ -259,19 +272,29 @@ public class AdminProductService {
             return pendingInitialStocks;
         }
 
-        Map<String, ProductColor> colorGroupMap = new LinkedHashMap<>();
-        int index = 1;
-        for (CatalogDtos.AdminVariantPayloadDto vReq : request.getVariants()) {
-            Map<String, String> opts = vReq.getOptions() == null ? Map.of() : vReq.getOptions();
-            String extractedColor = extractOptionValue(opts, "color");
-            String colorName = (extractedColor != null && !extractedColor.isBlank()) ? extractedColor : "Mặc định";
-            String extractedSize = extractOptionValue(opts, "size");
-            String sizeName = (extractedSize != null && !extractedSize.isBlank()) ? extractedSize : "Freesize";
+        List<PreparedVariantInput> preparedInputs = prepareVariantInputs(product.getSkuPrefix(), request.getVariants());
+        Map<String, Color> colorsByLower = attributeService.resolveOrCreateColors(
+                preparedInputs.stream().map(PreparedVariantInput::colorName).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+        );
+        Map<String, Size> sizesByUpper = attributeService.resolveOrCreateSizes(
+                preparedInputs.stream().map(PreparedVariantInput::sizeUpper).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+        );
+        Set<String> candidateUpperSkus = preparedInputs.stream()
+                .map(in -> in.normalizedCandidateSku().toUpperCase(Locale.ROOT))
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Set<String> existingDbUpperSkus = candidateUpperSkus.isEmpty()
+                ? new HashSet<>()
+                : new HashSet<>(productVariantRepository.findExistingUpperSkusIn(candidateUpperSkus));
 
-            ProductColor pc = colorGroupMap.computeIfAbsent(colorName, cn -> {
-                Color color = attributeService.getOrCreateColor(cn);
+        Map<String, ProductColor> colorGroupMap = new LinkedHashMap<>();
+        for (PreparedVariantInput in : preparedInputs) {
+            CatalogDtos.AdminVariantPayloadDto vReq = in.payload();
+            String colorName = in.colorName();
+
+            ProductColor pc = colorGroupMap.computeIfAbsent(in.colorKey(), ck -> {
+                Color color = colorsByLower.get(ck);
                 ProductColor created = ProductColor.builder().color(color).isActive(true).build();
-                List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), cn);
+                List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), colorName);
                 if (specificImgs != null && !specificImgs.isEmpty()) {
                     created.replaceImages(specificImgs);
                 } else if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
@@ -285,14 +308,7 @@ public class AdminProductService {
 
             pc.addUniqueImageUrl(vReq.getImage());
 
-            Size size = attributeService.getOrCreateSize(sizeName);
-            String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
-            String fallbackSku = SlugUtils.toSkuCode(product.getSkuPrefix() + "-" + colorName + "-" + size.getName());
-            String candidateSku = cleanedReqSku.isBlank()
-                    ? (fallbackSku.isBlank() ? product.getSkuPrefix() + "-" + index : fallbackSku)
-                    : cleanedReqSku;
-            index++;
-
+            Size size = sizesByUpper.get(in.sizeUpper());
             BigDecimal variantPrice = (vReq.getPrice() == null || vReq.getPrice().compareTo(BigDecimal.ZERO) <= 0)
                     ? resolvedBasePrice
                     : vReq.getPrice();
@@ -302,7 +318,7 @@ public class AdminProductService {
 
             ProductVariant variant = ProductVariant.builder()
                     .size(size)
-                    .sku(ensureUniqueSku(candidateSku, batchSkus))
+                    .sku(ensureUniqueSku(in.normalizedCandidateSku(), batchSkus, existingDbUpperSkus))
                     .price(variantPrice)
                     .costPrice(variantCost)
                     .stock(0)
@@ -329,19 +345,29 @@ public class AdminProductService {
                 : request.getImages();
         boolean usesColorGalleries = request.getColorImages() != null && !request.getColorImages().isEmpty();
 
+        List<PreparedVariantInput> preparedInputs = prepareVariantInputs(product.getSkuPrefix(), request.getVariants());
+        Map<String, Color> colorsByLower = attributeService.resolveOrCreateColors(
+                preparedInputs.stream().map(PreparedVariantInput::colorName).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+        );
+        Map<String, Size> sizesByUpper = attributeService.resolveOrCreateSizes(
+                preparedInputs.stream().map(PreparedVariantInput::sizeUpper).collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new))
+        );
+        Set<String> candidateUpperSkus = preparedInputs.stream()
+                .map(in -> in.normalizedCandidateSku().toUpperCase(Locale.ROOT))
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Set<String> existingDbUpperSkus = candidateUpperSkus.isEmpty()
+                ? new HashSet<>()
+                : new HashSet<>(productVariantRepository.findExistingUpperSkusIn(candidateUpperSkus));
+
         Map<String, ProductColor> resolvedColorsByKey = new LinkedHashMap<>();
         Set<String> activeColorKeysInRequest = new LinkedHashSet<>();
         Map<String, Set<Long>> keptVariantIdsByColor = new LinkedHashMap<>();
         Set<String> updatedColorImages = new LinkedHashSet<>();
-        int index = 1;
 
-        for (CatalogDtos.AdminVariantPayloadDto vReq : request.getVariants()) {
-            Map<String, String> opts = vReq.getOptions() == null ? Map.of() : vReq.getOptions();
-            String extractedColor = extractOptionValue(opts, "color");
-            String colorName = ((extractedColor != null && !extractedColor.isBlank()) ? extractedColor : "Mặc định").trim();
-            String extractedSize = extractOptionValue(opts, "size");
-            String sizeName = ((extractedSize != null && !extractedSize.isBlank()) ? extractedSize : "Freesize").trim();
-            String colorKey = colorName.toLowerCase(Locale.ROOT);
+        for (PreparedVariantInput in : preparedInputs) {
+            CatalogDtos.AdminVariantPayloadDto vReq = in.payload();
+            String colorName = in.colorName();
+            String colorKey = in.colorKey();
             activeColorKeysInRequest.add(colorKey);
             Set<Long> keptIds = keptVariantIdsByColor.computeIfAbsent(colorKey, k -> new HashSet<>());
 
@@ -350,7 +376,7 @@ public class AdminProductService {
                 pc = product.findColorByName(colorName).orElse(null);
             }
             if (pc == null) {
-                Color color = attributeService.getOrCreateColor(colorName);
+                Color color = colorsByLower.get(colorKey);
                 pc = ProductColor.builder().color(color).isActive(true).build();
                 List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), colorName);
                 if (specificImgs != null && !specificImgs.isEmpty()) {
@@ -381,14 +407,8 @@ public class AdminProductService {
 
             pc.addUniqueImageUrl(vReq.getImage());
 
-            Size size = attributeService.getOrCreateSize(sizeName);
-            String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
-            String fallbackSku = SlugUtils.toSkuCode(product.getSkuPrefix() + "-" + colorName + "-" + size.getName());
-            String candidateSku = cleanedReqSku.isBlank()
-                    ? (fallbackSku.isBlank() ? product.getSkuPrefix() + "-" + index : fallbackSku)
-                    : cleanedReqSku;
-            index++;
-
+            Size size = sizesByUpper.get(in.sizeUpper());
+            String candidateSku = in.normalizedCandidateSku();
             ProductVariant matchedVariant = pc.findVariantByIdOrSizeName(vReq.getId(), size.getName()).orElse(null);
 
             BigDecimal variantPrice = (vReq.getPrice() == null || vReq.getPrice().compareTo(BigDecimal.ZERO) <= 0)
@@ -400,7 +420,7 @@ public class AdminProductService {
                     keptIds.add(matchedVariant.getId());
                 }
                 String resolvedSku = !matchedVariant.getSku().equalsIgnoreCase(candidateSku)
-                        ? ensureUniqueSku(candidateSku, batchSkus)
+                        ? ensureUniqueSku(candidateSku, batchSkus, existingDbUpperSkus)
                         : matchedVariant.getSku();
                 if (matchedVariant.getSku().equalsIgnoreCase(candidateSku)) {
                     batchSkus.add(matchedVariant.getSku().toUpperCase(Locale.ROOT));
@@ -418,7 +438,7 @@ public class AdminProductService {
                         : vReq.getCostPrice();
                 ProductVariant createdVariant = ProductVariant.builder()
                         .size(size)
-                        .sku(ensureUniqueSku(candidateSku, batchSkus))
+                        .sku(ensureUniqueSku(candidateSku, batchSkus, existingDbUpperSkus))
                         .price(variantPrice)
                         .costPrice(variantCost)
                         .stock(0)
@@ -431,17 +451,39 @@ public class AdminProductService {
             }
         }
 
-        // Clean up or deactivate colors and variants via encapsulated domain methods (no raw iterator mutation)
+        // Batch-check historical references for all candidate removed variants (max 2 IN queries instead of 2*N)
+        Set<Long> candidateRemovedVariantIds = new LinkedHashSet<>();
+        for (ProductColor pc : product.getProductColors()) {
+            String colorKey = pc.getColor().getName().toLowerCase(Locale.ROOT);
+            if (!activeColorKeysInRequest.contains(colorKey)) {
+                for (ProductVariant v : pc.getVariants()) {
+                    if (v.getId() != null) {
+                        candidateRemovedVariantIds.add(v.getId());
+                    }
+                }
+            } else {
+                Set<Long> keptIds = keptVariantIdsByColor.getOrDefault(colorKey, Set.of());
+                for (ProductVariant ev : pc.getVariants()) {
+                    if (ev.getId() != null && !keptIds.contains(ev.getId())) {
+                        candidateRemovedVariantIds.add(ev.getId());
+                    }
+                }
+            }
+        }
+        Set<Long> referencedVariantIds = findVariantIdsReferencedInHistory(candidateRemovedVariantIds);
+        Set<Long> purgedVariantIds = new LinkedHashSet<>();
+
+        // Clean up or deactivate colors and variants via encapsulated domain methods
         for (ProductColor pc : new ArrayList<>(product.getProductColors())) {
             String colorKey = pc.getColor().getName().toLowerCase(Locale.ROOT);
 
             if (!activeColorKeysInRequest.contains(colorKey)) {
                 boolean hasHistory = pc.getVariants().stream()
-                        .anyMatch(v -> v.getId() != null && isVariantReferencedInHistory(v.getId()));
+                        .anyMatch(v -> v.getId() != null && referencedVariantIds.contains(v.getId()));
                 if (!hasHistory) {
                     for (ProductVariant v : pc.getVariants()) {
                         if (v.getId() != null) {
-                            eventPublisher.publishEvent(new ProductVariantRemovedEvent(v.getId()));
+                            purgedVariantIds.add(v.getId());
                         }
                     }
                     product.removeProductColor(pc);
@@ -455,8 +497,8 @@ public class AdminProductService {
                 Set<Long> keptIds = keptVariantIdsByColor.getOrDefault(colorKey, Set.of());
                 for (ProductVariant ev : new ArrayList<>(pc.getVariants())) {
                     if (ev.getId() != null && !keptIds.contains(ev.getId())) {
-                        if (!isVariantReferencedInHistory(ev.getId())) {
-                            eventPublisher.publishEvent(new ProductVariantRemovedEvent(ev.getId()));
+                        if (!referencedVariantIds.contains(ev.getId())) {
+                            purgedVariantIds.add(ev.getId());
                             pc.removeVariant(ev);
                         } else {
                             ev.clearStockForDiscontinuedVariant();
@@ -466,15 +508,57 @@ public class AdminProductService {
             }
         }
 
+        if (!purgedVariantIds.isEmpty()) {
+            eventPublisher.publishEvent(ProductVariantRemovedEvent.of(purgedVariantIds));
+        }
+
         return newlyAddedStocks;
     }
 
-    private boolean isVariantReferencedInHistory(Long variantId) {
-        return orderItemRepository.existsByVariantId(variantId)
-                || stockImportItemRepository.existsByVariantId(variantId);
+    private List<PreparedVariantInput> prepareVariantInputs(
+            String skuPrefix,
+            List<CatalogDtos.AdminVariantPayloadDto> variantPayloads
+    ) {
+        List<PreparedVariantInput> prepared = new ArrayList<>(variantPayloads.size());
+        int index = 1;
+        for (CatalogDtos.AdminVariantPayloadDto vReq : variantPayloads) {
+            Map<String, String> opts = vReq.getOptions() == null ? Map.of() : vReq.getOptions();
+            String extractedColor = extractOptionValue(opts, "color");
+            String colorName = ((extractedColor != null && !extractedColor.isBlank()) ? extractedColor : "Mặc định").trim();
+            String colorKey = colorName.toLowerCase(Locale.ROOT);
+            String extractedSize = extractOptionValue(opts, "size");
+            String sizeUpper = ((extractedSize != null && !extractedSize.isBlank()) ? extractedSize : "Freesize")
+                    .trim()
+                    .toUpperCase(Locale.ROOT);
+
+            String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
+            String fallbackSku = SlugUtils.toSkuCode(skuPrefix + "-" + colorName + "-" + sizeUpper);
+            String rawCandidate = cleanedReqSku.isBlank()
+                    ? (fallbackSku.isBlank() ? skuPrefix + "-" + index : fallbackSku)
+                    : cleanedReqSku;
+            index++;
+
+            prepared.add(new PreparedVariantInput(
+                    vReq,
+                    colorName,
+                    colorKey,
+                    sizeUpper,
+                    normalizeCandidateSku(rawCandidate)
+            ));
+        }
+        return prepared;
     }
 
-    private String ensureUniqueSku(String candidate, Set<String> batchSkus) {
+    private Set<Long> findVariantIdsReferencedInHistory(Set<Long> variantIds) {
+        if (variantIds == null || variantIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> referenced = new HashSet<>(orderItemRepository.findReferencedVariantIds(variantIds));
+        referenced.addAll(stockImportItemRepository.findReferencedVariantIds(variantIds));
+        return referenced;
+    }
+
+    private String normalizeCandidateSku(String candidate) {
         String clean = SlugUtils.toSkuCode(candidate);
         if (clean.isBlank()) {
             clean = "LX-" + (10000 + (System.currentTimeMillis() % 90000));
@@ -482,8 +566,13 @@ public class AdminProductService {
         if (clean.length() > 35) {
             clean = clean.substring(0, 35).replaceAll("-+$", "");
         }
+        return clean;
+    }
+
+    private String ensureUniqueSku(String normalizedCandidate, Set<String> batchSkus, Set<String> existingDbUpperSkus) {
+        String clean = normalizeCandidateSku(normalizedCandidate);
         String upper = clean.toUpperCase(Locale.ROOT);
-        if (!batchSkus.contains(upper) && !productVariantRepository.existsBySkuIgnoreCase(clean)) {
+        if (!batchSkus.contains(upper) && !existingDbUpperSkus.contains(upper)) {
             batchSkus.add(upper);
             return clean;
         }
@@ -491,7 +580,9 @@ public class AdminProductService {
         while (true) {
             String next = clean + "-" + suffix;
             String nextUpper = next.toUpperCase(Locale.ROOT);
-            if (!batchSkus.contains(nextUpper) && !productVariantRepository.existsBySkuIgnoreCase(next)) {
+            if (!batchSkus.contains(nextUpper)
+                    && !existingDbUpperSkus.contains(nextUpper)
+                    && !productVariantRepository.existsBySkuIgnoreCase(next)) {
                 batchSkus.add(nextUpper);
                 return next;
             }

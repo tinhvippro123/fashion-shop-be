@@ -12,13 +12,41 @@ import java.util.List;
 import java.util.Optional;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
-    @EntityGraph(attributePaths = {"user"})
+    @Override
+    @EntityGraph(attributePaths = {
+            "user",
+            "items",
+            "items.variant",
+            "items.variant.productColor",
+            "items.variant.productColor.product"
+    })
+    Optional<Order> findById(Long id);
+
+    @EntityGraph(attributePaths = {
+            "user",
+            "items",
+            "items.variant",
+            "items.variant.productColor",
+            "items.variant.productColor.product"
+    })
     Optional<Order> findByOrderCodeIgnoreCase(String orderCode);
 
-    @EntityGraph(attributePaths = {"user"})
+    @EntityGraph(attributePaths = {
+            "user",
+            "items",
+            "items.variant",
+            "items.variant.productColor",
+            "items.variant.productColor.product"
+    })
     List<Order> findByUserIdOrderByCreatedAtDesc(Long userId);
 
-    @EntityGraph(attributePaths = {"user"})
+    @EntityGraph(attributePaths = {
+            "user",
+            "items",
+            "items.variant",
+            "items.variant.productColor",
+            "items.variant.productColor.product"
+    })
     List<Order> findAllByOrderByCreatedAtDesc();
 
     long countByStatus(OrderStatus status);

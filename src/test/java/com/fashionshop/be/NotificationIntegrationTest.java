@@ -52,8 +52,10 @@ public class NotificationIntegrationTest {
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
     @Test
-    @Transactional
     void testOrderNotificationLifecycleViaApplicationEventPublisher() {
         // 1. Create customer user
         String email = "notif_user_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
@@ -103,7 +105,6 @@ public class NotificationIntegrationTest {
     }
 
     @Test
-    @Transactional
     void onlinePaymentConfirmationShouldPublishOrderStatusChangedEventToObservers() {
         String email = "vnpay_observer_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
         User user = userRepository.save(User.builder()
@@ -148,7 +149,6 @@ public class NotificationIntegrationTest {
     }
 
     @Test
-    @Transactional
     void markSingleNotificationAsReadShouldDelegateToDomainEntityAndEnforceOwnership() {
         User owner = userRepository.save(User.builder()
                 .email("notif_single_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
@@ -197,7 +197,6 @@ public class NotificationIntegrationTest {
     }
 
     @Test
-    @Transactional
     void vnPaySignedCallbackShouldRejectMismatchedAmountAndConfirmExactAmount() {
         User user = userRepository.save(User.builder()
                 .email("vnpay_amt_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
@@ -252,5 +251,70 @@ public class NotificationIntegrationTest {
         assertEquals(PaymentStatus.PAID, updatedOrder.getPaymentStatus());
         assertEquals(OrderStatus.PROCESSING, updatedOrder.getStatus());
         assertEquals(1, notificationService.getUnreadCount(user));
+    }
+
+    @Test
+    void rolledBackOrderAndObserverFailureMustRespectAfterCommitAndRequiresNewIsolation() {
+        User user = userRepository.save(User.builder()
+                .email("notif_iso_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
+                .passwordHash("password123")
+                .fullName("Isolation User")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+
+        String orderCode = "ORD-ISO-" + System.currentTimeMillis();
+        Order order = orderRepository.save(Order.builder()
+                .orderCode(orderCode)
+                .user(user)
+                .status(OrderStatus.PENDING)
+                .paymentMethod(PaymentMethod.COD)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .recipientName("Isolation User")
+                .recipientPhone("0987654321")
+                .recipientEmail(user.getEmail())
+                .shippingAddress("10 Lý Tự Trọng, TP.HCM")
+                .subtotal(new BigDecimal("500000"))
+                .shippingFee(new BigDecimal("30000"))
+                .totalAmount(new BigDecimal("530000"))
+                .build());
+
+        // 1. If the order transaction rolls back AFTER publishing OrderStatusChangedEvent,
+        // AFTER_COMMIT must prevent creating a phantom notification
+        transactionTemplate.executeWithoutResult(status -> {
+            eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.PROCESSING));
+            status.setRollbackOnly();
+        });
+        assertEquals(0, notificationService.getUnreadCount(user),
+                "Rolled-back order transaction must not emit phantom notifications");
+
+        // 2. If a downstream notification observer encounters an invalid/transient user payload,
+        // REQUIRES_NEW + AFTER_COMMIT must never mark the committed Order transaction as rollback-only
+        User transientUser = User.builder()
+                .email("unsaved_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
+                .passwordHash("h")
+                .fullName("Transient")
+                .build();
+        Order brokenEventPayload = Order.builder()
+                .orderCode("ORD-BROKEN-OBS")
+                .user(transientUser)
+                .recipientName("Transient")
+                .recipientPhone("0900000000")
+                .shippingAddress("HCM")
+                .build();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            Order managedOrder = orderRepository.findByOrderCodeIgnoreCase(orderCode).orElseThrow();
+            managedOrder.transitionTo(OrderStatus.PROCESSING, null);
+            orderRepository.save(managedOrder);
+            try {
+                eventPublisher.publishEvent(new OrderStatusChangedEvent(brokenEventPayload, OrderStatus.PROCESSING));
+            } catch (Exception ignored) {
+            }
+        });
+
+        Order committedOrder = orderRepository.findByOrderCodeIgnoreCase(orderCode).orElseThrow();
+        assertEquals(OrderStatus.PROCESSING, committedOrder.getStatus(),
+                "Committed order state transition must survive downstream notification observer failure");
     }
 }

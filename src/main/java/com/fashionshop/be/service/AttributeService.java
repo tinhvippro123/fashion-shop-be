@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -173,20 +175,74 @@ public class AttributeService {
     }
 
     @Transactional
+    public Map<String, Color> resolveOrCreateColors(Collection<String> rawNames) {
+        Map<String, Color> byLowerName = new HashMap<>();
+        for (Color existing : colorRepository.findAllByOrderByIdAsc()) {
+            byLowerName.put(existing.getName().trim().toLowerCase(Locale.ROOT), existing);
+        }
+        if (rawNames == null || rawNames.isEmpty()) {
+            return byLowerName;
+        }
+        for (String raw : rawNames) {
+            String trimmed = (raw == null || raw.isBlank()) ? "Đen" : raw.trim();
+            String key = trimmed.toLowerCase(Locale.ROOT);
+            Color existing = byLowerName.get(key);
+            if (existing != null) {
+                String betterHex = colorHexResolver.resolveColorHex(trimmed);
+                if (!betterHex.equalsIgnoreCase(existing.getHexCode())) {
+                    existing.updateHexCode(betterHex);
+                    byLowerName.put(key, colorRepository.save(existing));
+                }
+            } else {
+                Color created = colorRepository.save(Color.builder()
+                        .name(trimmed)
+                        .hexCode(colorHexResolver.resolveColorHex(trimmed))
+                        .build());
+                byLowerName.put(key, created);
+            }
+        }
+        return byLowerName;
+    }
+
+    @Transactional
     public Size getOrCreateSize(String name) {
         String trimmed = (name == null || name.isBlank()) ? "M" : name.trim().toUpperCase(Locale.ROOT);
         return sizeRepository.findByNameIgnoreCase(trimmed)
-                .orElseGet(() -> {
-                    int order = switch (trimmed) {
-                        case "XS" -> 1;
-                        case "S" -> 2;
-                        case "M" -> 3;
-                        case "L" -> 4;
-                        case "XL" -> 5;
-                        case "XXL" -> 6;
-                        default -> 10;
-                    };
-                    return sizeRepository.save(Size.builder().name(trimmed).sortOrder(order).build());
-                });
+                .orElseGet(() -> sizeRepository.save(
+                        Size.builder().name(trimmed).sortOrder(resolveDefaultSizeOrder(trimmed)).build()
+                ));
+    }
+
+    @Transactional
+    public Map<String, Size> resolveOrCreateSizes(Collection<String> rawNames) {
+        Map<String, Size> byUpperName = new HashMap<>();
+        for (Size existing : sizeRepository.findAllByOrderBySortOrderAscIdAsc()) {
+            byUpperName.put(existing.getName().trim().toUpperCase(Locale.ROOT), existing);
+        }
+        if (rawNames == null || rawNames.isEmpty()) {
+            return byUpperName;
+        }
+        for (String raw : rawNames) {
+            String trimmed = (raw == null || raw.isBlank()) ? "M" : raw.trim().toUpperCase(Locale.ROOT);
+            if (!byUpperName.containsKey(trimmed)) {
+                Size created = sizeRepository.save(
+                        Size.builder().name(trimmed).sortOrder(resolveDefaultSizeOrder(trimmed)).build()
+                );
+                byUpperName.put(trimmed, created);
+            }
+        }
+        return byUpperName;
+    }
+
+    private int resolveDefaultSizeOrder(String upperSizeName) {
+        return switch (upperSizeName) {
+            case "XS" -> 1;
+            case "S" -> 2;
+            case "M" -> 3;
+            case "L" -> 4;
+            case "XL" -> 5;
+            case "XXL" -> 6;
+            default -> 10;
+        };
     }
 }

@@ -41,5 +41,8 @@ public interface OrderItemRepository extends Repository<OrderItem, Long> {
             @Param("status") OrderStatus status);
 
     boolean existsByVariantId(Long variantId);
+
+    @Query("SELECT DISTINCT oi.variant.id FROM OrderItem oi WHERE oi.variant.id IN :variantIds")
+    java.util.Set<Long> findReferencedVariantIds(@Param("variantIds") java.util.Collection<Long> variantIds);
 }
 

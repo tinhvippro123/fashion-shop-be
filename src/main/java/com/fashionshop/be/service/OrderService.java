@@ -103,13 +103,27 @@ public class OrderService {
                 .note(request.getNote())
                 .build();
 
+        Set<Long> requestedVariantIds = request.getItems().stream()
+                .map(OrderDtos.CreateOrderItemRequest::getVariantId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+
+        if (!requestedVariantIds.isEmpty()) {
+            productVariantRepository.findAllByIdInForUpdate(requestedVariantIds);
+        }
+        Map<Long, ProductVariant> variantsById = requestedVariantIds.isEmpty()
+                ? Map.of()
+                : productVariantRepository.findAllWithDetailsByIdIn(requestedVariantIds).stream()
+                        .collect(Collectors.toMap(ProductVariant::getId, pv -> pv));
+
         for (OrderDtos.CreateOrderItemRequest itemReq : request.getItems()) {
-            ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())
-                    .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
+            ProductVariant variant = variantsById.get(itemReq.getVariantId());
+            if (variant == null) {
+                throw new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND);
+            }
 
             // OOP Encapsulation & Information Expert: ProductVariant validates sale availability before deducting stock
             variant.deductStock(itemReq.getQuantity());
-            productVariantRepository.save(variant);
 
             ProductColor pc = variant.getProductColor();
             Product product = pc.getProduct();

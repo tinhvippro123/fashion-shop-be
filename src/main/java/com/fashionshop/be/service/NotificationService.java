@@ -11,31 +11,49 @@ import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.repository.NotificationRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final TransactionTemplate requiresNewTransactionTemplate;
 
-    @EventListener
-    @Transactional
+    public NotificationService(
+            NotificationRepository notificationRepository,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.notificationRepository = notificationRepository;
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.requiresNewTransactionTemplate = template;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onOrderStatusChanged(OrderStatusChangedEvent event) {
         if (event == null) {
             return;
         }
-        createOrderNotification(event.order(), event.newStatus());
+        try {
+            requiresNewTransactionTemplate.executeWithoutResult(
+                    status -> createOrderNotification(event.order(), event.newStatus())
+            );
+        } catch (Exception ex) {
+            log.error("[NOTIFICATION] Failed to persist order notification after commit: {}", ex.getMessage());
+        }
     }
 
     @Transactional
@@ -59,7 +77,8 @@ public class NotificationService {
                 .build();
 
         notificationRepository.save(notification);
-        log.info("[NOTIFICATION] Created order notification for user {} on order {}: {}", order.getUser().getEmail(), orderCode, title);
+        log.info("[NOTIFICATION] Created order notification for userId={} on order {}: {}",
+                order.getUser().getId(), orderCode, title);
     }
 
     @Transactional(readOnly = true)

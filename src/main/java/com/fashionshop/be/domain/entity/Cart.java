@@ -122,11 +122,20 @@ public class Cart extends BaseEntity {
         if (variantId == null) {
             return false;
         }
+        return removeItemsByVariantIds(Collections.singleton(variantId));
+    }
+
+    public boolean removeItemsByVariantIds(java.util.Collection<Long> variantIds) {
+        if (variantIds == null || variantIds.isEmpty()) {
+            return false;
+        }
         boolean removed = false;
         Iterator<CartItem> iterator = this.items.iterator();
         while (iterator.hasNext()) {
             CartItem item = iterator.next();
-            if (item.getVariant() != null && Objects.equals(item.getVariant().getId(), variantId)) {
+            if (item.getVariant() != null
+                    && item.getVariant().getId() != null
+                    && variantIds.contains(item.getVariant().getId())) {
                 iterator.remove();
                 item.assignToCart(null);
                 removed = true;
