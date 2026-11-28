@@ -175,8 +175,6 @@ public class CartService {
 
     private CartDtos.CartResponseDto toCartResponseDto(Cart cart) {
         List<CartDtos.CartItemDto> itemDtos = new ArrayList<>();
-        int totalItems = 0;
-        BigDecimal totalPrice = BigDecimal.ZERO;
 
         for (CartItem item : cart.getItems()) {
             ProductVariant variant = item.getVariant();
@@ -206,15 +204,13 @@ public class CartService {
                     .stock(variant.getStock())
                     .lineTotal(lineTotal)
                     .build());
-
-            totalItems += item.getQuantity();
-            totalPrice = totalPrice.add(lineTotal);
         }
 
+        // GRASP Information Expert: Cart aggregate computes its own totalItems and totalPrice
         return CartDtos.CartResponseDto.builder()
                 .items(itemDtos)
-                .totalItems(totalItems)
-                .totalPrice(totalPrice)
+                .totalItems(cart.getTotalItems())
+                .totalPrice(cart.getTotalPrice())
                 .build();
     }
 }

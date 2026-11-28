@@ -12,14 +12,12 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 
 @Entity
 @Table(name = "cart_items")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class CartItem extends BaseEntity {
 
@@ -31,7 +29,6 @@ public class CartItem extends BaseEntity {
     @JoinColumn(name = "variant_id", nullable = false)
     private ProductVariant variant;
 
-    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     private int quantity = 1;
 
@@ -44,6 +41,10 @@ public class CartItem extends BaseEntity {
         this.cart = cart;
         this.variant = variant;
         this.quantity = resolvedQuantity;
+    }
+
+    void assignToCart(Cart cart) {
+        this.cart = cart;
     }
 
     public void updateQuantityCapped(int requestedQuantity, int availableStock) {

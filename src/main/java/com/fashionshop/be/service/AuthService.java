@@ -215,7 +215,7 @@ public class AuthService {
         }
         forgotOtpStore.remove(email);
 
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.changePasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
         log.info("[LUXE AUTH] Đã cập nhật mật khẩu mới thành công cho email: {}", email);
     }
@@ -253,8 +253,7 @@ public class AuthService {
                     throw new ForbiddenException(ErrorCode.ACCOUNT_LOCKED);
                 }
                 // Cập nhật avatar nếu trước đó chưa có
-                if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank()) && picture != null) {
-                    user.setAvatarUrl(picture);
+                if (user.attachAvatarIfAbsent(picture)) {
                     userRepository.save(user);
                 }
             } else {

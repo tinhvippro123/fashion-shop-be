@@ -13,17 +13,20 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Entity
 @Table(name = "vouchers")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Voucher extends BaseEntity {
+
+    private static final BigDecimal MIN_VND_DISCOUNT = new BigDecimal("1000");
+    private static final BigDecimal MAX_VND_DISCOUNT = new BigDecimal("50000000");
+    private static final BigDecimal MAX_PERCENTAGE = new BigDecimal("100");
 
     @Column(nullable = false, unique = true, length = 50)
     private String code;
@@ -53,11 +56,9 @@ public class Voucher extends BaseEntity {
     @Column(name = "usage_limit")
     private Integer usageLimit;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "used_count", nullable = false)
     private int usedCount = 0;
 
-    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private VoucherStatus status = VoucherStatus.ACTIVE;
@@ -122,6 +123,71 @@ public class Voucher extends BaseEntity {
         }
     }
 
+    private static void validateCampaignBounds(
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal minOrderValue,
+            BigDecimal maxDiscountAmount,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    ) {
+        if (discountType == null || discountValue == null || discountValue.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        }
+        validateVoucherInvariants(discountType, discountValue, minOrderValue, maxDiscountAmount, startDate, endDate);
+        if (discountType == DiscountType.PERCENTAGE) {
+            if (discountValue.compareTo(MAX_PERCENTAGE) > 0) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
+            if (maxDiscountAmount != null
+                    && (maxDiscountAmount.compareTo(MIN_VND_DISCOUNT) < 0
+                    || maxDiscountAmount.compareTo(MAX_VND_DISCOUNT) > 0)) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
+        } else if (discountType == DiscountType.FIXED_AMOUNT) {
+            if (discountValue.compareTo(MIN_VND_DISCOUNT) < 0 || discountValue.compareTo(MAX_VND_DISCOUNT) > 0) {
+                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+            }
+        }
+    }
+
+    public static Voucher createCampaign(
+            String rawCode,
+            String rawName,
+            DiscountType discountType,
+            BigDecimal discountValue,
+            BigDecimal minOrderValue,
+            BigDecimal maxDiscountAmount,
+            LocalDateTime startDate,
+            LocalDateTime endDate,
+            Integer usageLimit,
+            LocalDateTime now
+    ) {
+        if (rawCode == null || rawCode.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        String normalizedCode = rawCode.trim().toUpperCase(Locale.ROOT);
+        LocalDateTime resolvedNow = now != null ? now : LocalDateTime.now();
+        LocalDateTime resolvedStart = startDate != null ? startDate : resolvedNow;
+        LocalDateTime resolvedEnd = endDate != null ? endDate : resolvedStart.plusDays(30);
+        validateCampaignBounds(discountType, discountValue, minOrderValue, maxDiscountAmount, resolvedStart, resolvedEnd);
+
+        Voucher voucher = Voucher.builder()
+                .code(normalizedCode)
+                .name((rawName == null || rawName.isBlank()) ? "Voucher " + normalizedCode : rawName.trim())
+                .discountType(discountType)
+                .discountValue(discountValue)
+                .minOrderValue(minOrderValue == null ? BigDecimal.ZERO : minOrderValue)
+                .maxDiscountAmount(maxDiscountAmount)
+                .startDate(resolvedStart)
+                .endDate(resolvedEnd)
+                .usageLimit(usageLimit)
+                .usedCount(0)
+                .build();
+        voucher.refreshLifecycleStatus(resolvedNow);
+        return voucher;
+    }
+
     public void updateDetails(
             String code,
             String name,
@@ -136,9 +202,9 @@ public class Voucher extends BaseEntity {
     ) {
         LocalDateTime resolvedStart = startDate != null ? startDate : this.startDate;
         LocalDateTime resolvedEnd = endDate != null ? endDate : this.endDate;
-        validateVoucherInvariants(discountType, discountValue, minOrderValue, maxDiscountAmount, resolvedStart, resolvedEnd);
+        validateCampaignBounds(discountType, discountValue, minOrderValue, maxDiscountAmount, resolvedStart, resolvedEnd);
 
-        this.code = code;
+        this.code = code.trim().toUpperCase(Locale.ROOT);
         if (name != null && !name.isBlank()) {
             this.name = name.trim();
         }
@@ -150,6 +216,14 @@ public class Voucher extends BaseEntity {
         this.endDate = resolvedEnd;
         this.usageLimit = usageLimit;
         refreshLifecycleStatus(now);
+    }
+
+    public void updateUsageLimit(Integer newLimit) {
+        if (newLimit != null && newLimit <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_QUANTITY);
+        }
+        this.usageLimit = newLimit;
+        refreshLifecycleStatus(LocalDateTime.now());
     }
 
     public boolean isUsableAt(LocalDateTime now) {

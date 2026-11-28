@@ -2,7 +2,6 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.enums.DiscountType;
-import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
@@ -12,14 +11,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * Single Responsibility Service:
- * Manages Admin Voucher CRUD, payload validation, and lifecycle actions.
+ * Coordinates Admin Voucher persistence while delegating campaign invariants and lifecycle rules to Voucher.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,30 +40,19 @@ public class AdminVoucherService {
             throw new BusinessException(ErrorCode.VOUCHER_ALREADY_EXISTS);
         }
         DiscountType type = parseDiscountType(request.getDiscountType());
-        validateVoucherPayload(type, request);
-        LocalDateTime start = request.getStartDate() == null ? LocalDateTime.now() : request.getStartDate();
-        LocalDateTime end = request.getEndDate() == null ? start.plusDays(30) : request.getEndDate();
-        if (end.isBefore(start)) {
-            throw new BusinessException(ErrorCode.VOUCHER_DATE_INVALID);
-        }
-        LocalDateTime now = LocalDateTime.now();
-        VoucherStatus initialStatus = end.isBefore(now)
-                ? VoucherStatus.EXPIRED
-                : (start.isAfter(now) ? VoucherStatus.SCHEDULED : VoucherStatus.ACTIVE);
 
-        Voucher voucher = Voucher.builder()
-                .code(code)
-                .name((request.getName() == null || request.getName().isBlank()) ? "Voucher " + code : request.getName().trim())
-                .discountType(type)
-                .discountValue(request.getDiscountValue())
-                .minOrderValue(request.getMinOrderValue() == null ? BigDecimal.ZERO : request.getMinOrderValue())
-                .maxDiscountAmount(request.getMaxDiscountAmount())
-                .startDate(start)
-                .endDate(end)
-                .usageLimit(request.getUsageLimit())
-                .usedCount(0)
-                .status(initialStatus)
-                .build();
+        Voucher voucher = Voucher.createCampaign(
+                code,
+                request.getName(),
+                type,
+                request.getDiscountValue(),
+                request.getMinOrderValue(),
+                request.getMaxDiscountAmount(),
+                request.getStartDate(),
+                request.getEndDate(),
+                request.getUsageLimit(),
+                LocalDateTime.now()
+        );
 
         return CatalogMapper.toVoucherDto(voucherRepository.save(voucher));
     }
@@ -81,7 +68,6 @@ public class AdminVoucherService {
                     throw new BusinessException(ErrorCode.VOUCHER_ALREADY_EXISTS);
                 });
         DiscountType type = parseDiscountType(request.getDiscountType());
-        validateVoucherPayload(type, request);
 
         voucher.updateDetails(
                 code,
@@ -120,27 +106,6 @@ public class AdminVoucherService {
             return DiscountType.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-        }
-    }
-
-    private void validateVoucherPayload(DiscountType type, OrderDtos.VoucherUpsertRequest request) {
-        if (request.getDiscountValue() == null || request.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-        }
-        if (type == DiscountType.PERCENTAGE) {
-            if (request.getDiscountValue().compareTo(new BigDecimal("100")) > 0) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
-            if (request.getMaxDiscountAmount() != null
-                    && (request.getMaxDiscountAmount().compareTo(new BigDecimal("1000")) < 0
-                    || request.getMaxDiscountAmount().compareTo(new BigDecimal("50000000")) > 0)) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
-        } else if (type == DiscountType.FIXED_AMOUNT) {
-            if (request.getDiscountValue().compareTo(new BigDecimal("1000")) < 0
-                    || request.getDiscountValue().compareTo(new BigDecimal("50000000")) > 0) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
         }
     }
 }

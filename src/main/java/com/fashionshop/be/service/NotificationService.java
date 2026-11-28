@@ -41,31 +41,9 @@ public class NotificationService {
         }
 
         String orderCode = order.getOrderCode() != null ? order.getOrderCode() : ("#" + order.getId());
-        String title;
-        String message;
-
-        switch (newStatus) {
-            case PROCESSING -> {
-                title = "Đơn hàng đang chuẩn bị";
-                message = "Đơn hàng " + orderCode + " đã được xác nhận và đang được chuẩn bị đóng gói.";
-            }
-            case SHIPPING -> {
-                title = "Đơn hàng đang được giao";
-                message = "Đơn hàng " + orderCode + " đã được gửi tới đơn vị vận chuyển và đang trên đường giao đến bạn.";
-            }
-            case COMPLETED -> {
-                title = "Đơn hàng đã giao thành công";
-                message = "Đơn hàng " + orderCode + " đã được giao hoàn tất. Cảm ơn bạn đã lựa chọn mua sắm tại LUXE Fashion!";
-            }
-            case CANCELLED -> {
-                title = "Đơn hàng đã hủy";
-                message = "Đơn hàng " + orderCode + " đã được hủy cập nhật.";
-            }
-            default -> {
-                title = "Cập nhật đơn hàng " + orderCode;
-                message = "Đơn hàng " + orderCode + " đã được cập nhật trạng thái mới.";
-            }
-        }
+        OrderStatus effectiveStatus = newStatus != null ? newStatus : OrderStatus.PENDING;
+        String title = effectiveStatus.formatNotificationTitle(orderCode);
+        String message = effectiveStatus.formatNotificationMessage(orderCode);
 
         Notification notification = Notification.builder()
                 .user(order.getUser())

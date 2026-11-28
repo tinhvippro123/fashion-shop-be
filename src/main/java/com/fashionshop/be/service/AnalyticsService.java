@@ -18,11 +18,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -63,17 +67,51 @@ public class AnalyticsService {
                 .mapToLong(OrderItem::getQuantity)
                 .sum();
 
+        YearMonth currentYm = YearMonth.now();
+        YearMonth previousYm = currentYm.minusMonths(1);
+
+        List<Order> currentMonthValidOrders = validOrders.stream()
+                .filter(o -> o.getCreatedAt() != null && YearMonth.from(o.getCreatedAt()).equals(currentYm))
+                .toList();
+        List<Order> previousMonthValidOrders = validOrders.stream()
+                .filter(o -> o.getCreatedAt() != null && YearMonth.from(o.getCreatedAt()).equals(previousYm))
+                .toList();
+
+        BigDecimal currentMonthRev = currentMonthValidOrders.stream()
+                .map(Order::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal previousMonthRev = previousMonthValidOrders.stream()
+                .map(Order::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        long currentMonthItems = currentMonthValidOrders.stream()
+                .flatMap(o -> o.getItems().stream())
+                .mapToLong(OrderItem::getQuantity)
+                .sum();
+        long previousMonthItems = previousMonthValidOrders.stream()
+                .flatMap(o -> o.getItems().stream())
+                .mapToLong(OrderItem::getQuantity)
+                .sum();
+
+        List< com.fashionshop.be.domain.entity.User > customers = userRepository.findByRoleOrderByCreatedAtDesc(Role.CUSTOMER);
+        long currentMonthCustomers = customers.stream()
+                .filter(u -> u.getCreatedAt() != null && YearMonth.from(u.getCreatedAt()).equals(currentYm))
+                .count();
+        long previousMonthCustomers = customers.stream()
+                .filter(u -> u.getCreatedAt() != null && YearMonth.from(u.getCreatedAt()).equals(previousYm))
+                .count();
+
         AdminDtos.DashboardStatsDto stats = AdminDtos.DashboardStatsDto.builder()
                 .totalRevenue(totalRevenue)
                 .totalProfit(totalProfit)
                 .totalImportCost(totalImportCost)
-                .revenueChange(18.4)
+                .revenueChange(calculateGrowthPercent(currentMonthRev, previousMonthRev))
                 .newCustomers(customerCount)
-                .customerChange(12.5)
+                .customerChange(calculateGrowthPercent(BigDecimal.valueOf(currentMonthCustomers), BigDecimal.valueOf(previousMonthCustomers)))
                 .totalOrders(allOrders.size())
-                .orderChange(15.2)
+                .orderChange(calculateGrowthPercent(BigDecimal.valueOf(currentMonthValidOrders.size()), BigDecimal.valueOf(previousMonthValidOrders.size())))
                 .onlineSales(completedItemsSold)
-                .onlineSalesChange(9)
+                .onlineSalesChange((int) Math.round(calculateGrowthPercent(BigDecimal.valueOf(currentMonthItems), BigDecimal.valueOf(previousMonthItems))))
                 .pendingOrders(pendingCount)
                 .build();
 
@@ -100,7 +138,6 @@ public class AnalyticsService {
                 .toList();
 
         // Build 6-month chart data
-        YearMonth currentYm = YearMonth.now();
         List<AdminDtos.ChartPointDto> chartData = new ArrayList<>();
         for (int i = 5; i >= 0; i--) {
             YearMonth ym = currentYm.minusMonths(i);
@@ -124,15 +161,26 @@ public class AnalyticsService {
                     .build());
         }
 
-        // Category breakdown
+        // Category breakdown (batch-loaded to prevent N+1 queries)
+        Set<Long> orderedProductIds = validOrders.stream()
+                .flatMap(o -> o.getItems().stream())
+                .map(OrderItem::getProductId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> categoryByProductId = productRepository.findAllById(orderedProductIds).stream()
+                .collect(Collectors.toMap(
+                        p -> p.getId(),
+                        p -> p.getCategory() != null ? p.getCategory().getName() : "Khác",
+                        (a, b) -> a
+                ));
+
         Map<String, BigDecimal> catRevMap = new LinkedHashMap<>();
         Map<String, Long> catCountMap = new LinkedHashMap<>();
         for (Order o : validOrders) {
             for (OrderItem oi : o.getItems()) {
-                String catName = oi.getProductId() == null ? "Khác" :
-                        productRepository.findById(oi.getProductId())
-                                .map(p -> p.getCategory().getName())
-                                .orElse("Khác");
+                String catName = oi.getProductId() == null
+                        ? "Khác"
+                        : categoryByProductId.getOrDefault(oi.getProductId(), "Khác");
                 catRevMap.merge(catName, oi.getTotalPrice(), BigDecimal::add);
                 catCountMap.merge(catName, (long) oi.getQuantity(), Long::sum);
             }
@@ -172,6 +220,18 @@ public class AnalyticsService {
                 .categorySales(categorySales)
                 .lowStockVariants(lowStockVariants)
                 .build();
+    }
+
+    private double calculateGrowthPercent(BigDecimal current, BigDecimal previous) {
+        BigDecimal safeCurrent = current != null ? current : BigDecimal.ZERO;
+        BigDecimal safePrevious = previous != null ? previous : BigDecimal.ZERO;
+        if (safePrevious.compareTo(BigDecimal.ZERO) <= 0) {
+            return safeCurrent.compareTo(BigDecimal.ZERO) > 0 ? 100.0 : 0.0;
+        }
+        return safeCurrent.subtract(safePrevious)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(safePrevious, 1, RoundingMode.HALF_UP)
+                .doubleValue();
     }
 
     private String buildInitials(String fullName) {

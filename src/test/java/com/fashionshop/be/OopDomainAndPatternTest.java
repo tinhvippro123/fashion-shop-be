@@ -41,6 +41,7 @@ import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
 import com.fashionshop.be.pattern.payment.VnPayPaymentStrategy;
 import com.fashionshop.be.service.SlugUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -139,11 +140,11 @@ class OopDomainAndPatternTest {
     void domainEntitiesShouldActAsInformationExpertsAndCompositeTree() {
         // 1. Category Composite tree traversal
         Category rootNu = Category.builder().name("Nữ").slug("nu").isActive(true).build();
-        rootNu.setId(1L);
+        ReflectionTestUtils.setField(rootNu, "id", 1L);
         Category aoNu = Category.builder().name("Áo Nữ").slug("ao-nu").isActive(true).build();
-        aoNu.setId(2L);
+        ReflectionTestUtils.setField(aoNu, "id", 2L);
         Category soMiNu = Category.builder().name("Áo Sơ Mi Nữ").slug("ao-so-mi-nu").isActive(true).build();
-        soMiNu.setId(3L);
+        ReflectionTestUtils.setField(soMiNu, "id", 3L);
 
         rootNu.addChild(aoNu);
         aoNu.addChild(soMiNu);
@@ -217,7 +218,7 @@ class OopDomainAndPatternTest {
         BigDecimal fixedDiscount = fixedStrategy.calculateDiscount(new BigDecimal("450000"), fixedVoucher);
         assertEquals(0, new BigDecimal("50000").compareTo(fixedDiscount));
 
-        fixedVoucher.setUsageLimit(1);
+        fixedVoucher.updateUsageLimit(1);
         fixedVoucher.consumeUsage();
         assertEquals(1, fixedVoucher.getUsedCount());
         assertEquals(VoucherStatus.EXPIRED, fixedVoucher.getStatus());
@@ -573,5 +574,96 @@ class OopDomainAndPatternTest {
         assertEquals("Chưa thanh toán (COD)", PaymentStatus.UNPAID.formatLabel(null));
         assertEquals("Đã thanh toán (VNPay)", PaymentStatus.PAID.formatLabel(PaymentMethod.VNPAY));
         assertEquals("Đã hoàn tiền", PaymentStatus.REFUNDED.formatLabel(PaymentMethod.BANK_TRANSFER));
+    }
+
+    @Test
+    void coreAggregatesAndBaseEntityMustExposeZeroPublicSettersAcrossHierarchy() {
+        List<Class<?>> strictlyEncapsulatedClasses = List.of(
+                BaseEntity.class,
+                Order.class,
+                OrderItem.class,
+                StockImport.class,
+                StockImportItem.class,
+                Voucher.class,
+                ProductVariant.class,
+                Cart.class,
+                CartItem.class,
+                User.class
+        );
+
+        for (Class<?> domainClass : strictlyEncapsulatedClasses) {
+            boolean hasAnyPublicSetter = Arrays.stream(domainClass.getMethods())
+                    .anyMatch(m -> m.getDeclaringClass() != Object.class && m.getName().startsWith("set"));
+            assertFalse(hasAnyPublicSetter,
+                    domainClass.getSimpleName() + " must not expose any declared or inherited public set* mutators");
+        }
+
+        // Cart GRASP Information Expert: computes totalItems and totalPrice across CartItems
+        Product blazer = Product.builder()
+                .name("Áo Blazer Nữ")
+                .slug("ao-blazer-nu")
+                .basePrice(new BigDecimal("1000000"))
+                .discountPercent(10)
+                .build();
+        ProductColor pc = ProductColor.builder().isActive(true).build();
+        ProductVariant vS = ProductVariant.builder().sku("BLZ-S").price(BigDecimal.ZERO).stock(10).build();
+        ProductVariant vM = ProductVariant.builder().sku("BLZ-M").price(new BigDecimal("1200000")).stock(10).build();
+        pc.addVariant(vS);
+        pc.addVariant(vM);
+        blazer.addProductColor(pc);
+
+        assertThrows(BusinessException.class, () -> vS.updateSellingPrice(new BigDecimal("-500")));
+        vS.updateSellingPrice(new BigDecimal("1000000"));
+
+        User cartOwner = User.builder().email("cart@luxe.vn").passwordHash("hash").fullName("Khách LUXE").build();
+        assertTrue(cartOwner.fillPhoneIfAbsent("0911222333"));
+        assertFalse(cartOwner.fillPhoneIfAbsent("0999888777"));
+        assertEquals("0911222333", cartOwner.getPhone());
+        assertThrows(BusinessException.class, () -> cartOwner.changePasswordHash("   "));
+
+        Cart cart = Cart.builder().user(cartOwner).build();
+        cart.addItem(CartItem.builder().variant(vS).quantity(2).build()); // 2 * 900,000 = 1,800,000
+        cart.addItem(CartItem.builder().variant(vM).quantity(1).build()); // 1 * 1,080,000 = 1,080,000
+        assertEquals(3, cart.getTotalItems());
+        assertEquals(0, new BigDecimal("2880000").compareTo(cart.getTotalPrice()));
+
+        // GRASP Creator & Information Expert on Voucher.createCampaign and StockImport.createReceipt
+        LocalDateTime now = LocalDateTime.now();
+        Voucher scheduledCampaign = Voucher.createCampaign(
+                "  tet2027  ",
+                null,
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("100000"),
+                new BigDecimal("500000"),
+                null,
+                now.plusDays(3),
+                now.plusDays(15),
+                50,
+                now
+        );
+        assertEquals("TET2027", scheduledCampaign.getCode());
+        assertEquals("Voucher TET2027", scheduledCampaign.getName());
+        assertEquals(VoucherStatus.SCHEDULED, scheduledCampaign.getStatus());
+        assertThrows(BusinessException.class, () -> Voucher.createCampaign(
+                "TOO-SMALL",
+                "Giảm dưới 1000đ",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("500"),
+                BigDecimal.ZERO,
+                null,
+                now,
+                now.plusDays(5),
+                10,
+                now
+        ));
+
+        StockImport receipt = StockImport.createReceipt("  Xưởng May Đông Á  ", "Nhập đợt 2", null);
+        assertTrue(receipt.getImportCode().startsWith("NK-"));
+        assertEquals("Xưởng May Đông Á", receipt.getSupplierName());
+        assertEquals("admin@luxe.vn", receipt.getCreatedByEmail());
+
+        // Polymorphic OrderStatus notification templates (OCP)
+        assertEquals("Đơn hàng đã giao thành công", OrderStatus.COMPLETED.formatNotificationTitle("ORD-99"));
+        assertTrue(OrderStatus.COMPLETED.formatNotificationMessage("ORD-99").contains("ORD-99"));
     }
 }

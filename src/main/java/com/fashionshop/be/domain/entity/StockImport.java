@@ -1,5 +1,7 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,9 +12,10 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,7 +23,6 @@ import java.util.List;
 @Entity
 @Table(name = "stock_imports")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StockImport extends BaseEntity {
 
@@ -33,7 +35,6 @@ public class StockImport extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String note;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "total_cost", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalCost = BigDecimal.ZERO;
 
@@ -41,7 +42,6 @@ public class StockImport extends BaseEntity {
     private String createdByEmail;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "stockImport", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<StockImportItem> items = new ArrayList<>();
@@ -54,6 +54,27 @@ public class StockImport extends BaseEntity {
         this.createdByEmail = createdByEmail;
         this.totalCost = BigDecimal.ZERO;
         this.items = new ArrayList<>();
+    }
+
+    public static String generateImportCode(LocalDateTime timestamp) {
+        LocalDateTime effective = timestamp != null ? timestamp : LocalDateTime.now();
+        return "NK-" + effective.format(DateTimeFormatter.ofPattern("yyMMdd"))
+                + "-" + (1000 + (System.currentTimeMillis() % 9000));
+    }
+
+    public static StockImport createReceipt(String supplierName, String note, String createdByEmail) {
+        if (supplierName == null || supplierName.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        String resolvedCreator = (createdByEmail == null || createdByEmail.isBlank())
+                ? "admin@luxe.vn"
+                : createdByEmail.trim();
+        return StockImport.builder()
+                .importCode(generateImportCode(LocalDateTime.now()))
+                .supplierName(supplierName.trim())
+                .note(note)
+                .createdByEmail(resolvedCreator)
+                .build();
     }
 
     public List<StockImportItem> getItems() {

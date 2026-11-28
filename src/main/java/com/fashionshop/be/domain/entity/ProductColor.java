@@ -92,13 +92,13 @@ public class ProductColor extends BaseEntity {
     }
 
     public void addVariant(ProductVariant variant) {
-        variant.setProductColor(this);
+        variant.assignToProductColor(this);
         this.variants.add(variant);
     }
 
     public void removeVariant(ProductVariant variant) {
         if (this.variants.remove(variant)) {
-            variant.setProductColor(null);
+            variant.assignToProductColor(null);
         }
     }
 }

@@ -8,12 +8,10 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import lombok.Getter;
-import lombok.Setter;
 
 import java.time.LocalDateTime;
 
 @Getter
-@Setter
 @MappedSuperclass
 public abstract class BaseEntity {
 
@@ -26,6 +24,12 @@ public abstract class BaseEntity {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    public void backdateCreatedAt(LocalDateTime historicalTime) {
+        if (historicalTime != null) {
+            this.createdAt = historicalTime;
+        }
+    }
 
     @PrePersist
     protected void onCreate() {

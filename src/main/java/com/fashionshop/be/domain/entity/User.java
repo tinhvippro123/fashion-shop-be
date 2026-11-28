@@ -15,7 +15,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -25,7 +24,6 @@ import java.util.List;
 @Entity
 @Table(name = "users")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
@@ -50,18 +48,15 @@ public class User extends BaseEntity {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
-    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private Role role = Role.CUSTOMER;
 
-    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private UserStatus status = UserStatus.ACTIVE;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<UserAddress> addresses = new ArrayList<>();
 
@@ -139,6 +134,31 @@ public class User extends BaseEntity {
         if (avatarUrl != null) {
             this.avatarUrl = avatarUrl.trim();
         }
+    }
+
+    public void changePasswordHash(String newPasswordHash) {
+        if (newPasswordHash == null || newPasswordHash.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        this.passwordHash = newPasswordHash;
+    }
+
+    public boolean fillPhoneIfAbsent(String candidatePhone) {
+        if ((this.phone == null || this.phone.isBlank()) && candidatePhone != null && !candidatePhone.isBlank()) {
+            this.phone = candidatePhone.trim();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean attachAvatarIfAbsent(String candidateAvatarUrl) {
+        if ((this.avatarUrl == null || this.avatarUrl.isBlank())
+                && candidateAvatarUrl != null
+                && !candidateAvatarUrl.isBlank()) {
+            this.avatarUrl = candidateAvatarUrl.trim();
+            return true;
+        }
+        return false;
     }
 
     public List<UserAddress> getAddresses() {

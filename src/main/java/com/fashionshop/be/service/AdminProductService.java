@@ -29,8 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -263,15 +261,12 @@ public class AdminProductService {
         String creatorEmail = securityUtils.getCurrentUserOptional()
                 .map(User::getEmail)
                 .orElse("admin@luxe.vn");
-        String importCode = "NK-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
-                + "-" + (1000 + (System.currentTimeMillis() % 9000));
 
-        StockImport stockImport = StockImport.builder()
-                .importCode(importCode)
-                .supplierName("Nhập kho khởi tạo khi thêm sản phẩm")
-                .note("Tồn kho đầu kỳ của sản phẩm " + savedProduct.getName() + " (" + savedProduct.getSkuPrefix() + ")")
-                .createdByEmail(creatorEmail)
-                .build();
+        StockImport stockImport = StockImport.createReceipt(
+                "Nhập kho khởi tạo khi thêm sản phẩm",
+                "Tồn kho đầu kỳ của sản phẩm " + savedProduct.getName() + " (" + savedProduct.getSkuPrefix() + ")",
+                creatorEmail
+        );
 
         for (PendingInitialStock pending : nonZero) {
             ProductVariant variant = pending.variant();
@@ -492,13 +487,14 @@ public class AdminProductService {
                 if (matchedVariant.getId() != null) {
                     keptIds.add(matchedVariant.getId());
                 }
-                matchedVariant.setSize(size);
-                if (!matchedVariant.getSku().equalsIgnoreCase(candidateSku)) {
-                    matchedVariant.setSku(ensureUniqueSku(candidateSku, batchSkus));
-                } else {
+                String resolvedSku = !matchedVariant.getSku().equalsIgnoreCase(candidateSku)
+                        ? ensureUniqueSku(candidateSku, batchSkus)
+                        : matchedVariant.getSku();
+                if (matchedVariant.getSku().equalsIgnoreCase(candidateSku)) {
                     batchSkus.add(matchedVariant.getSku().toUpperCase(Locale.ROOT));
                 }
-                matchedVariant.setPrice(variantPrice);
+                matchedVariant.updateIdentity(size, resolvedSku);
+                matchedVariant.updateSellingPrice(variantPrice);
                 if (vReq.getCostPrice() != null) {
                     matchedVariant.updateCostPrice(vReq.getCostPrice());
                 } else if (matchedVariant.getCostPrice() == null) {

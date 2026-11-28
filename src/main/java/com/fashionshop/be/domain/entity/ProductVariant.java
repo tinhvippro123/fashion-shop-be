@@ -12,19 +12,17 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
  * Rich Domain Entity demonstrating OOP Encapsulation & GRASP Information Expert:
- * All stock, cost-price mutations, and effective selling price calculations live inside the entity.
+ * All stock, cost-price, and selling-price mutations live inside the entity with zero public setters.
  */
 @Entity
 @Table(name = "product_variants")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductVariant extends BaseEntity {
 
@@ -42,11 +40,9 @@ public class ProductVariant extends BaseEntity {
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal price = BigDecimal.ZERO;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "cost_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal costPrice = BigDecimal.ZERO;
 
-    @Setter(AccessLevel.NONE)
     @Column(nullable = false)
     private int stock = 0;
 
@@ -102,6 +98,26 @@ public class ProductVariant extends BaseEntity {
         }
         BigDecimal factor = BigDecimal.valueOf(100 - Math.min(discountPercent, 100));
         return baseSellingPrice.multiply(factor).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+    }
+
+    void assignToProductColor(ProductColor productColor) {
+        this.productColor = productColor;
+    }
+
+    public void updateIdentity(Size newSize, String newSku) {
+        if (newSize != null) {
+            this.size = newSize;
+        }
+        if (newSku != null && !newSku.isBlank()) {
+            this.sku = newSku.trim();
+        }
+    }
+
+    public void updateSellingPrice(BigDecimal newPrice) {
+        if (newPrice == null || newPrice.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.INVALID_PRICE);
+        }
+        this.price = newPrice;
     }
 
     public void updateCostPrice(BigDecimal newCostPrice) {

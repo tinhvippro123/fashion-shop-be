@@ -15,9 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
@@ -49,15 +46,11 @@ public class StockImportService {
                 .map(User::getEmail)
                 .orElse("admin@luxe.vn");
 
-        String importCode = "NK-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
-                + "-" + (1000 + (System.currentTimeMillis() % 9000));
-
-        StockImport stockImport = StockImport.builder()
-                .importCode(importCode)
-                .supplierName(request.getSupplierName().trim())
-                .note(request.getNote())
-                .createdByEmail(creatorEmail)
-                .build();
+        StockImport stockImport = StockImport.createReceipt(
+                request.getSupplierName(),
+                request.getNote(),
+                creatorEmail
+        );
 
         for (AdminDtos.StockImportItemRequest itemReq : request.getItems()) {
             ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())

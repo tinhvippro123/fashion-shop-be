@@ -65,7 +65,7 @@ public class AccountService {
         if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.NEW_PASSWORD_SAME_AS_OLD);
         }
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.changePasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
     }
 
@@ -97,8 +97,7 @@ public class AccountService {
                                 .build();
                         addresses.add(userAddressRepository.save(newAddr));
 
-                        if ((user.getPhone() == null || user.getPhone().isBlank()) && !phone.isBlank()) {
-                            user.setPhone(phone);
+                        if (user.fillPhoneIfAbsent(phone)) {
                             userRepository.save(user);
                         }
                     }
@@ -124,8 +123,7 @@ public class AccountService {
         String phoneInput = request.getPhone() != null ? request.getPhone().trim() : "";
 
         // Tự động cập nhật số điện thoại cho hồ sơ người dùng nếu tài khoản chưa có số điện thoại
-        if ((user.getPhone() == null || user.getPhone().isBlank()) && !phoneInput.isBlank()) {
-            user.setPhone(phoneInput);
+        if (user.fillPhoneIfAbsent(phoneInput)) {
             userRepository.save(user);
         }
 

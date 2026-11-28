@@ -612,8 +612,7 @@ public class DataInitializer implements CommandLineRunner {
                     count++;
                     log.info("Synced address from order {} for user {}: {}", order.getOrderCode(), user.getEmail(), parsed.getFullAddress());
 
-                    if ((user.getPhone() == null || user.getPhone().isBlank()) && !phone.isBlank()) {
-                        user.setPhone(phone);
+                    if (user.fillPhoneIfAbsent(phone)) {
                         userRepository.save(user);
                     }
                 }
@@ -970,7 +969,7 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
 
         order.recalculateTotals(new BigDecimal("30000"), discount);
-        order.setCreatedAt(createdAt);
+        order.backdateCreatedAt(createdAt);
         orderRepository.save(order);
     }
 

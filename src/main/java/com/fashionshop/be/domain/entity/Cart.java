@@ -12,8 +12,8 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +21,6 @@ import java.util.List;
 @Entity
 @Table(name = "carts")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Cart extends BaseEntity {
 
@@ -30,7 +29,6 @@ public class Cart extends BaseEntity {
     private User user;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "cart", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("createdAt DESC")
     private List<CartItem> items = new ArrayList<>();
@@ -46,16 +44,28 @@ public class Cart extends BaseEntity {
     }
 
     public void addItem(CartItem item) {
-        item.setCart(this);
+        item.assignToCart(this);
         this.items.add(item);
     }
 
     public void removeItem(CartItem item) {
         this.items.remove(item);
-        item.setCart(null);
+        item.assignToCart(null);
     }
 
     public void clear() {
         this.items.clear();
+    }
+
+    public int getTotalItems() {
+        return this.items.stream()
+                .mapToInt(CartItem::getQuantity)
+                .sum();
+    }
+
+    public BigDecimal getTotalPrice() {
+        return this.items.stream()
+                .map(CartItem::getLineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

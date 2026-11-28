@@ -74,8 +74,7 @@ public class OrderService {
 
         String recipientPhone = request.getRecipientPhone() != null ? request.getRecipientPhone().trim() : "";
 
-        if (currentUser != null && (currentUser.getPhone() == null || currentUser.getPhone().isBlank()) && !recipientPhone.isBlank()) {
-            currentUser.setPhone(recipientPhone);
+        if (currentUser != null && currentUser.fillPhoneIfAbsent(recipientPhone)) {
             userRepository.save(currentUser);
         }
 
