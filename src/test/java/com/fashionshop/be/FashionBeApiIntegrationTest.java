@@ -9,6 +9,8 @@ import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.ProductVariantRepository;
+import com.fashionshop.be.security.OtpPurpose;
+import com.fashionshop.be.security.OtpService;
 import com.fashionshop.be.service.AccountService;
 import com.fashionshop.be.service.AdminManagementService;
 import com.fashionshop.be.service.AnalyticsService;
@@ -61,6 +63,9 @@ class FashionBeApiIntegrationTest {
     @Autowired
     private ProductVariantRepository productVariantRepository;
 
+    @Autowired
+    private OtpService otpService;
+
     @Test
     void fullEndToEndCatalogOrderCancellationAndStockImportFlow() {
         // 1. Verify DataInitializer seeded products & categories
@@ -73,7 +78,7 @@ class FashionBeApiIntegrationTest {
         authService.sendRegisterOtp(
                 new AuthDtos.SendOtpRequest("newmember@luxe.vn")
         );
-        String otpCode = authService.getOtpForTesting("newmember@luxe.vn");
+        String otpCode = otpService.peekActiveOtp(OtpPurpose.REGISTER, "newmember@luxe.vn");
         assertNotNull(otpCode);
         assertEquals(6, otpCode.length());
 

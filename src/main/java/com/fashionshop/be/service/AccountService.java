@@ -75,7 +75,7 @@ public class AccountService {
             List<Order> userOrders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
             boolean mutated = false;
             for (Order o : userOrders) {
-                if (AddressUtils.syncShippingAddressToUser(user, o.getRecipientName(), o.getRecipientPhone(), o.getShippingAddress())) {
+                if (user.syncShippingAddressIfAbsent(o.getRecipientName(), o.getRecipientPhone(), o.getShippingAddress())) {
                     mutated = true;
                 }
             }

@@ -39,7 +39,6 @@ import com.fashionshop.be.repository.StockImportRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.VoucherRepository;
 import com.fashionshop.be.repository.WishlistRepository;
-import com.fashionshop.be.service.AddressUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -577,7 +576,7 @@ public class DataInitializer implements CommandLineRunner {
                     continue;
                 }
 
-                if (AddressUtils.syncShippingAddressToUser(user, order.getRecipientName(), order.getRecipientPhone(), shippingAddr)) {
+                if (user.syncShippingAddressIfAbsent(order.getRecipientName(), order.getRecipientPhone(), shippingAddr)) {
                     userRepository.save(user);
                     count++;
                     log.info("Synced address from order {} for user {}", order.getOrderCode(), user.getEmail());

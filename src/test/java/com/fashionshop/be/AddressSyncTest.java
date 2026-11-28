@@ -10,10 +10,8 @@ import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.dto.AuthDtos;
 import com.fashionshop.be.repository.OrderRepository;
-import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.service.AccountService;
-import com.fashionshop.be.service.AddressUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,24 +38,21 @@ public class AddressSyncTest {
     @Autowired
     private OrderRepository orderRepository;
 
-    @Autowired
-    private UserAddressRepository userAddressRepository;
-
     @Test
     void testAddressParsing() {
-        AddressUtils.ParsedAddress p4 = AddressUtils.parseAddress("Số 123 Lê Lợi, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh");
-        assertEquals("Thành phố Hồ Chí Minh", p4.getProvince());
-        assertEquals("Quận 1", p4.getDistrict());
-        assertEquals("Phường Bến Nghé", p4.getWard());
-        assertEquals("Số 123 Lê Lợi", p4.getStreetAddress());
+        UserAddress.ParsedAddress p4 = UserAddress.parseRawAddress("Số 123 Lê Lợi, Phường Bến Nghé, Quận 1, Thành phố Hồ Chí Minh");
+        assertEquals("Thành phố Hồ Chí Minh", p4.province());
+        assertEquals("Quận 1", p4.district());
+        assertEquals("Phường Bến Nghé", p4.ward());
+        assertEquals("Số 123 Lê Lợi", p4.streetAddress());
 
-        AddressUtils.ParsedAddress p3 = AddressUtils.parseAddress("Phường 5, Quận 3, TP Hồ Chí Minh");
-        assertEquals("TP Hồ Chí Minh", p3.getProvince());
-        assertEquals("Quận 3", p3.getDistrict());
-        assertEquals("", p3.getWard());
-        assertEquals("Phường 5", p3.getStreetAddress());
+        UserAddress.ParsedAddress p3 = UserAddress.parseRawAddress("Phường 5, Quận 3, TP Hồ Chí Minh");
+        assertEquals("TP Hồ Chí Minh", p3.province());
+        assertEquals("Quận 3", p3.district());
+        assertEquals("", p3.ward());
+        assertEquals("Phường 5", p3.streetAddress());
 
-        assertEquals("so 123 le loi", AddressUtils.normalize("Số 123,  Lê Lợi -"));
+        assertEquals("so 123 le loi", UserAddress.normalizeForComparison("Số 123,  Lê Lợi -"));
     }
 
     @Test
@@ -91,11 +86,11 @@ public class AddressSyncTest {
                         List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
         );
 
-        // Ban đầu sổ địa chỉ chưa có gì
-        List<UserAddress> before = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-        assertTrue(before.isEmpty());
+        // Ban đầu sổ địa chỉ trong User chưa có gì
+        User reloadedBefore = userRepository.findWithAddressesById(user.getId()).orElseThrow();
+        assertTrue(reloadedBefore.getAddresses().isEmpty());
 
-        // Khi gọi getMyAddresses(), hệ thống tự động kiểm tra đơn hàng và điền vào sổ địa chỉ
+        // Khi gọi getMyAddresses(), hệ thống tự động kiểm tra đơn hàng và điền vào sổ địa chỉ qua User
         List<AuthDtos.AddressDto> result = accountService.getMyAddresses();
         assertFalse(result.isEmpty());
         assertEquals(1, result.size());
@@ -105,8 +100,9 @@ public class AddressSyncTest {
         assertEquals("Phạm Sơn Tây", addrDto.getRecipientName());
         assertEquals("0912345678", addrDto.getPhone());
 
-        // Kiểm tra trong database đã được lưu lại
-        List<UserAddress> after = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
+        // Kiểm tra trong database đã được lưu lại thông qua đối tượng cha User (Composition)
+        User reloadedAfter = userRepository.findWithAddressesById(user.getId()).orElseThrow();
+        List<UserAddress> after = reloadedAfter.getAddressesSorted();
         assertEquals(1, after.size());
         assertTrue(after.get(0).isDefault());
         assertEquals("128 Trần Phú, Phường 4, Quận 5, TP. Hồ Chí Minh", after.get(0).getFullAddress());

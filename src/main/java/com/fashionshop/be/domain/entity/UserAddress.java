@@ -13,7 +13,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 @Entity
@@ -21,6 +25,17 @@ import java.util.stream.Stream;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UserAddress extends BaseEntity {
+
+    private static final Pattern DIACRITICAL_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+
+    public record ParsedAddress(
+            String province,
+            String district,
+            String ward,
+            String streetAddress,
+            String fullAddress
+    ) {
+    }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
@@ -107,6 +122,44 @@ public class UserAddress extends BaseEntity {
             throw new BusinessException(ErrorCode.ADDRESS_DETAIL_EMPTY);
         }
         return joined;
+    }
+
+    public static ParsedAddress parseRawAddress(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return new ParsedAddress("", "", "", "", "");
+        }
+        String full = raw.trim();
+        String[] parts = Arrays.stream(full.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toArray(String[]::new);
+
+        if (parts.length >= 4) {
+            return new ParsedAddress(
+                    parts[parts.length - 1],
+                    parts[parts.length - 2],
+                    parts[parts.length - 3],
+                    String.join(", ", Arrays.copyOfRange(parts, 0, parts.length - 3)),
+                    full
+            );
+        }
+        if (parts.length == 3) {
+            return new ParsedAddress(parts[2], parts[1], "", parts[0], full);
+        }
+        if (parts.length == 2) {
+            return new ParsedAddress(parts[1], "", "", parts[0], full);
+        }
+        return new ParsedAddress(parts[0], "", "", parts[0], full);
+    }
+
+    public static String normalizeForComparison(String str) {
+        if (str == null) {
+            return "";
+        }
+        String normalized = Normalizer.normalize(str, Normalizer.Form.NFD);
+        normalized = DIACRITICAL_MARKS.matcher(normalized).replaceAll("");
+        normalized = normalized.replace('đ', 'd').replace('Đ', 'd');
+        return normalized.replaceAll("[^a-zA-Z0-9]+", " ").trim().toLowerCase(Locale.ROOT);
     }
 
     public void updateDetails(

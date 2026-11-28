@@ -17,7 +17,7 @@ import java.util.List;
 public class ContactService {
 
     private final ContactMessageRepository contactMessageRepository;
-    private final EmailService emailService;
+    private final EmailSender emailSender;
 
     @Transactional
     public ContactDtos.ContactResponseDto submitContact(ContactDtos.CreateContactRequest request) {
@@ -31,7 +31,7 @@ public class ContactService {
                 .build();
 
         ContactMessage saved = contactMessageRepository.save(contact);
-        emailService.sendContactConfirmationEmail(saved);
+        emailSender.sendContactConfirmationEmail(saved);
         return toDto(saved);
     }
 
@@ -50,7 +50,7 @@ public class ContactService {
 
         contact.reply(request.getReply());
         ContactMessage saved = contactMessageRepository.save(contact);
-        emailService.sendContactReplyEmail(saved);
+        emailSender.sendContactReplyEmail(saved);
         return toDto(saved);
     }
 

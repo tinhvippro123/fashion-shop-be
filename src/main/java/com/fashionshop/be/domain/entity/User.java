@@ -4,6 +4,7 @@ import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -247,6 +248,53 @@ public class User extends BaseEntity {
 
     public boolean isActiveAccount() {
         return this.status == UserStatus.ACTIVE;
+    }
+
+    public void ensureActiveAccount() {
+        if (!isActiveAccount()) {
+            throw new ForbiddenException(ErrorCode.ACCOUNT_LOCKED);
+        }
+    }
+
+    public boolean syncShippingAddressIfAbsent(
+            String recipientName,
+            String candidatePhone,
+            String rawShippingAddress
+    ) {
+        if (rawShippingAddress == null || rawShippingAddress.isBlank()) {
+            return false;
+        }
+        String normalizedTarget = UserAddress.normalizeForComparison(rawShippingAddress);
+        boolean alreadyExists = this.addresses.stream().anyMatch(a ->
+                a.getFullAddress() != null
+                        && UserAddress.normalizeForComparison(a.getFullAddress()).equals(normalizedTarget)
+        );
+        if (alreadyExists) {
+            return false;
+        }
+
+        UserAddress.ParsedAddress parsed = UserAddress.parseRawAddress(rawShippingAddress);
+        String resolvedName = (recipientName != null && !recipientName.isBlank())
+                ? recipientName.trim()
+                : (this.fullName != null && !this.fullName.isBlank() ? this.fullName : "Khách hàng");
+        String resolvedPhone = (candidatePhone != null && !candidatePhone.isBlank())
+                ? candidatePhone.trim()
+                : (this.phone != null && !this.phone.isBlank() ? this.phone : "0900000000");
+
+        UserAddress newAddress = UserAddress.builder()
+                .user(this)
+                .recipientName(resolvedName)
+                .phone(resolvedPhone)
+                .province(parsed.province())
+                .district(parsed.district())
+                .ward(parsed.ward())
+                .streetAddress(parsed.streetAddress())
+                .fullAddress(parsed.fullAddress())
+                .isDefault(this.addresses.isEmpty())
+                .build();
+        addAddress(newAddress);
+        fillPhoneIfAbsent(resolvedPhone);
+        return true;
     }
 
     public void lockAccount() {

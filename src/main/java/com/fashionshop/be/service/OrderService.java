@@ -344,7 +344,7 @@ public class OrderService {
 
     private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone, String shippingAddress) {
         try {
-            if (AddressUtils.syncShippingAddressToUser(user, recipientName, phone, shippingAddress)) {
+            if (user.syncShippingAddressIfAbsent(recipientName, phone, shippingAddress)) {
                 userRepository.save(user);
             }
         } catch (Exception ignored) {

@@ -1489,4 +1489,101 @@ class OopDomainAndPatternTest {
         assertNull(publicAuth.getToken(), "HTTP AuthResponse must strip raw JWT token when stored in HttpOnly cookie");
         assertSame(userDto, publicAuth.getUser());
     }
+
+    @Test
+    void emailDipPortCompositionRepositoriesUserBehaviorsAndVoucherActionPolymorphismMustHold() {
+        // 1. DIP & SRP on Email subsystem: AuthService & ContactService depend on EmailSender interface,
+        // while HTML rendering lives in pure EmailTemplateBuilder separate from EmailService SMTP transport
+        boolean authUsesConcreteEmailService = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.EmailService.class);
+        assertFalse(authUsesConcreteEmailService, "AuthService must depend on EmailSender abstraction instead of concrete EmailService");
+        boolean authUsesEmailSenderPort = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.EmailSender.class);
+        assertTrue(authUsesEmailSenderPort, "AuthService must inject EmailSender DIP port");
+
+        boolean contactUsesConcreteEmailService = Arrays.stream(com.fashionshop.be.service.ContactService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.EmailService.class);
+        assertFalse(contactUsesConcreteEmailService, "ContactService must depend on EmailSender abstraction instead of concrete EmailService");
+        boolean contactUsesEmailSenderPort = Arrays.stream(com.fashionshop.be.service.ContactService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.EmailSender.class);
+        assertTrue(contactUsesEmailSenderPort, "ContactService must inject EmailSender DIP port");
+
+        assertTrue(com.fashionshop.be.service.EmailSender.class.isInterface());
+        assertTrue(com.fashionshop.be.service.EmailSender.class.isAssignableFrom(com.fashionshop.be.service.EmailService.class));
+
+        com.fashionshop.be.service.EmailTemplateBuilder templateBuilder = new com.fashionshop.be.service.EmailTemplateBuilder();
+        String otpHtml = templateBuilder.buildOtpHtml("user@luxe.vn", "123456", "Đăng Ký", "Xác thực tài khoản");
+        assertTrue(otpHtml.contains("123456") && otpHtml.contains("user@luxe.vn"));
+
+        ContactMessage contactMsg = ContactMessage.builder()
+                .fullName("Nguyễn <script>An</script>")
+                .email("an@luxe.vn")
+                .subject("Hỏi đáp")
+                .message("Tư vấn size")
+                .build();
+        contactMsg.reply("Mặc size M ạ");
+        String confirmHtml = templateBuilder.buildContactConfirmationHtml(contactMsg);
+        assertTrue(confirmHtml.contains("&lt;script&gt;An&lt;/script&gt;"));
+        String replyHtml = templateBuilder.buildContactReplyHtml(contactMsg);
+        assertTrue(replyHtml.contains("Mặc size M ạ"));
+
+        // 2. UML Composition Encapsulation: Child entities (CartItem, UserAddress, ProductImage) must not expose standalone Repositories
+        for (String removedRepo : List.of(
+                "com.fashionshop.be.repository.CartItemRepository",
+                "com.fashionshop.be.repository.UserAddressRepository",
+                "com.fashionshop.be.repository.ProductImageRepository",
+                "com.fashionshop.be.service.AddressUtils"
+        )) {
+            assertThrows(ClassNotFoundException.class, () -> Class.forName(removedRepo),
+                    removedRepo + " must not exist; Composition child entities and address parsing belong to their owning Domain classes");
+        }
+
+        // 3. Tell, Don't Ask on User (ensureActiveAccount + syncShippingAddressIfAbsent) & zero test backdoors on AuthService
+        boolean authHasTestBackdoor = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredMethods())
+                .anyMatch(m -> m.getName().equals("getOtpForTesting"));
+        assertFalse(authHasTestBackdoor, "AuthService must not expose test-only backdoor methods in production code");
+
+        User activeUser = User.builder()
+                .email("tell@luxe.vn")
+                .passwordHash("hashed")
+                .fullName("Minh Châu")
+                .build();
+        activeUser.ensureActiveAccount();
+        activeUser.lockAccount();
+        assertEquals(ErrorCode.ACCOUNT_LOCKED,
+                assertThrows(ForbiddenException.class, activeUser::ensureActiveAccount).getErrorCode());
+        activeUser.unlockAccount();
+        activeUser.ensureActiveAccount();
+
+        UserAddress.ParsedAddress parsed = UserAddress.parseRawAddress("68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM");
+        assertEquals("TP.HCM", parsed.province());
+        assertEquals("Quận 1", parsed.district());
+        assertEquals("Phường Bến Nghé", parsed.ward());
+        assertEquals("68 Nguyễn Huệ", parsed.streetAddress());
+
+        assertTrue(activeUser.syncShippingAddressIfAbsent("Minh Châu", "0912345678", "68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM"));
+        assertEquals(1, activeUser.getAddresses().size());
+        assertTrue(activeUser.getAddresses().get(0).isDefault());
+        assertEquals("0912345678", activeUser.getPhone());
+        assertFalse(activeUser.syncShippingAddressIfAbsent("Minh Châu", "0912345678", "68 nguyen hue - phuong ben nghe, quan 1, tp hcm"),
+                "Duplicate shipping address after accent/punctuation normalization must not be added twice");
+
+        // 4. Polymorphic VoucherAction enum replaces switch-case branching in AdminVoucherService
+        LocalDateTime now = LocalDateTime.now();
+        Voucher campaign = Voucher.createCampaign(
+                "POLY50", "Khuyến mãi đa hình", DiscountType.FIXED_AMOUNT,
+                new BigDecimal("50000"), BigDecimal.ZERO, null,
+                now.plusDays(2), now.plusDays(10), 20, now
+        );
+        assertEquals(VoucherStatus.SCHEDULED, campaign.getStatus());
+        com.fashionshop.be.domain.enums.VoucherAction.fromString(" start_now ").applyTo(campaign);
+        assertEquals(VoucherStatus.ACTIVE, campaign.getStatus());
+        com.fashionshop.be.domain.enums.VoucherAction.fromString("END_EARLY").applyTo(campaign);
+        assertEquals(VoucherStatus.EXPIRED, campaign.getStatus());
+        com.fashionshop.be.domain.enums.VoucherAction.fromString("cancel").applyTo(campaign);
+        assertEquals(VoucherStatus.CANCELLED, campaign.getStatus());
+        assertEquals(ErrorCode.INVALID_KEY,
+                assertThrows(BusinessException.class,
+                        () -> com.fashionshop.be.domain.enums.VoucherAction.fromString("UNKNOWN")).getErrorCode());
+    }
 }
