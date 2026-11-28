@@ -1,6 +1,6 @@
-# Báo Cáo Thiết Kế Hướng Đối Tượng & Bộ Sơ Đồ UML — Website Bán Quần Áo LUXE Fashion
+# Báo Cáo Phân Tích & Thiết Kế Hướng Đối Tượng (OOAD & UML) — Website Bán Quần Áo LUXE Fashion
 
-> **Môn học:** Phát triển phần mềm hướng đối tượng (OOSD / OOAD)  
+> **Môn học:** Phát triển phần mềm hướng đối tượng (Object-Oriented Software Development — OOSD / OOAD)  
 > **Đề tài:** Xây dựng Website Quản lý & Bán Quần Áo Trực Tuyến (`LUXE Fashion`)  
 > **Nền tảng kỹ thuật:** Backend **Java 21 LTS + Spring Boot 4.0.8 + Spring Data JPA (21 `@Entity`)**, Frontend **Next.js 16 (TypeScript)**
 
@@ -12,10 +12,10 @@
 
 | Tính chất | Cách hiện thực hóa trong mã nguồn `fashion-be` | Lớp / Phương thức tiêu biểu |
 | :--- | :--- | :--- |
-| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **toàn bộ 21/21 thực thể `@Entity`** **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa** — mọi thay đổi trạng thái bắt buộc đi qua phương thức miền.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductColor.activate()`, `deactivate()`, `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `cancelByCustomer()`, `cancelUnpaidCheckout()`, `verifyTrackingPhone()`, `confirmOnlinePayment()`, `recalculateTotals()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`<br>- `User.changePasswordHash()`, `addAddress()`, `selectDefaultAddress()`, `UserAddress.updateDetails()`, `rebalanceDefaultAmong()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()`, `ContactMessage.reply()`, `Banner.updateDetails()`, `Color.updateDetails()`, `Size.updateDetails()` |
+| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **toàn bộ 21/21 thực thể `@Entity`** **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa** — mọi thay đổi trạng thái bắt buộc đi qua phương thức miền.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`.<br>- Mọi thao tác sổ địa chỉ trên toàn hệ thống (`AuthService`, `AccountService`, `AdminCustomerService`) đều đi qua **Aggregate Root `User`**.<br>- Toàn bộ **11/11 REST Controller** nhận dữ liệu đầu vào qua các lớp Request DTO định kiểu chặt chẽ (không dùng `@RequestBody Map` thô). | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductColor.activate()`, `deactivate()`, `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `cancelByCustomer()`, `cancelUnpaidCheckout()`, `ensurePayableBy()`, `verifyTrackingPhone()`, `confirmOnlinePayment()`, `recalculateTotals()`, `OrderItem.releaseReservedStock()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`, `resolvePhase()`<br>- `User.changePasswordHash()`, `addAddress()`, `updateAddress()`, `removeAddress()`, `UserAddress.composeFullAddress()`, `rebalanceDefaultAmong()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()`, `ContactMessage.reply()`, `Banner.updateDetails()`, `Color.updateDetails()`, `Size.updateDetails()` |
 | **2. Kế thừa (`Inheritance`)** | - Tái sử dụng định danh `id` và dấu vết thời gian (`createdAt`, `updatedAt`, `@PrePersist`, `@PreUpdate`) qua lớp cơ sở trừu tượng `@MappedSuperclass`.<br>- Phân cấp ngoại lệ miền nghiệp vụ kế thừa từ `DomainException` và hoàn toàn độc lập với HTTP/Spring Web. | - `BaseEntity` $\leftarrow$ 21 lớp thực thể (`Product`, `Order`, `User`, `Category`...)<br>- `DomainException` $\leftarrow$ `BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException` |
-| **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo cổng thanh toán, cổng tạo URL VNPay và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
-| **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)` mà không cần biết lớp cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ, hiệu ứng chuyển trạng thái riêng và mẫu thông báo khách hàng riêng; mỗi trạng thái `PaymentStatus` tự định dạng nhãn thanh toán theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` (`formatNotificationTitle()`, `formatNotificationMessage()`)<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
+| **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo thanh toán, tạo URL VNPay, cấp phát/xác thực OTP, xác thực Google OAuth và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OtpService`, `GoogleTokenVerifier`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
+| **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)`; `AuthService` gọi `otpService.verifyAndConsumeOtp(...)` và `googleTokenVerifier.verifyAndExtractProfile(...)` mà không phụ thuộc cài đặt cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ và hiệu ứng chuyển trạng thái riêng; mỗi hằng của `DiscountType` tự kiểm tra điều kiện biên qua `validateTerms()`; mỗi trạng thái `PaymentStatus` tự định dạng nhãn hiển thị theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `InMemoryOtpService`, `GoogleJwtPayloadVerifier`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` (`allowedNextStatuses()`, `applyEntryEffects()`)<br>- `DiscountType.PERCENTAGE`, `FIXED_AMOUNT` (`validateTerms()`)<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
 
 ---
 
@@ -23,52 +23,63 @@
 
 | Nguyên lý | Vận dụng thực tế trong dự án |
 | :--- | :--- |
-| **S — Single Responsibility (SRP)** | Tách bạch trách nhiệm tầng dịch vụ & ánh xạ thuần túy: `CatalogService` (truy vấn Storefront & Facade), `CategoryService` (cây danh mục), `AttributeService` (màu/size), `AdminProductService` (đồng bộ biến thể & tồn đầu kỳ), `AdminVoucherService`, `AdminCustomerService`, `CatalogMapper`, `OrderService`, `OrderMapper` (pure mapper hoàn toàn không phụ thuộc `Repository`). |
-| **O — Open/Closed (OCP)** | `DiscountStrategyFactory` và `PaymentStrategyFactory` tự động nạp `List<...Strategy>` vào `EnumMap`. `PaymentMethod` tự đóng gói `displayName` và `onlinePrepaid` — thêm cổng thanh toán mới (ví dụ MoMo) chỉ cần thêm hằng enum và 1 lớp `@Component implements PaymentStrategy`, không sửa logic `Order` hay `OrderService`. |
-| **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy` / `PaymentStrategy` đều thay thế hoàn toàn kiểu cha mà không làm sai lệch hợp đồng (trả về `BigDecimal >= 0` hoặc `PaymentInitResult` không `null`). |
-| **I — Interface Segregation (ISP)** | Các interface nhỏ, chuyên biệt đúng 1 mục đích: `VnPayUrlGenerator` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm). |
-| **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` (ở gói `pattern.payment`) phụ thuộc vào abstraction `VnPayUrlGenerator` thay vì phụ thuộc ngược lên lớp cụ thể `PaymentService`; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
-| **GRASP — Information Expert & Creator** | Đối tượng nắm giữ thông tin tự thực hiện phép tính và khởi tạo hợp lệ trên thông tin đó: `ProductVariant.getEffectivePrice()` & `estimateDefaultCostPrice()`, `Order.generateOrderCode()` & `verifyTrackingPhone()`, `OrderItem` (tự tính `totalPrice` và `getTotalCost()`), `Cart` (`getTotalItems()`, `getTotalPrice()`), `CartItem.getLineTotal()`, `StockImport.createReceipt()` & `StockImportItem` (tự tính `subtotal`), `Voucher.createCampaign()`, `UserAddress.composeFullAddress()`, `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`, `PaymentStatus.formatLabel()`. |
+| **S — Single Responsibility (SRP)** | Phân tách rạch ròi theo ngữ cảnh nghiệp vụ: `CatalogService` (truy vấn Storefront thuần túy), `AdminManagementService` (Facade quản trị), `ProductStatsService` (tổng hợp sao đánh giá & sản lượng bán), `CategoryService`, `AttributeService`, `AdminProductService`, `AdminVoucherService`, `AdminCustomerService`, `AuthService`, `OtpService`, `GoogleTokenVerifier`, `OrderService` và **2 Pure Mappers** (`CatalogMapper`, `OrderMapper` không phụ thuộc `Repository`). |
+| **O — Open/Closed (OCP)** | `DiscountStrategyFactory` và `PaymentStrategyFactory` tự động nạp `List<...Strategy>` vào `EnumMap`. Quy tắc hợp lệ theo từng loại khuyến mãi nằm trong hàm đa hình `DiscountType.validateTerms()`. Thêm loại giảm giá mới hoặc cổng thanh toán mới (ví dụ MoMo) chỉ cần thêm hằng `enum` và 1 lớp `@Component` mới mà không phải sửa `Order` hay `OrderService`. |
+| **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy`, `PaymentStrategy`, `OtpService`, `GoogleTokenVerifier` đều tuân thủ nghiêm ngặt hợp đồng kiểu cha (không trả về `null` trái quy ước, bảo toàn hậu điều kiện). |
+| **I — Interface Segregation (ISP)** | Các interface nhỏ gọn, chuyên biệt đúng một vai trò: `VnPayUrlGenerator` (1 hàm), `GoogleTokenVerifier` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm), `OtpService` (4 hàm). |
+| **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` phụ thuộc abstraction `VnPayUrlGenerator` thay vì `PaymentService`; `AuthService` phụ thuộc `OtpService` và `GoogleTokenVerifier` thay vì `ConcurrentHashMap` hay thư viện giải mã token cụ thể; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
+| **GRASP — Information Expert, Creator, Low Coupling & High Cohesion** | Đối tượng nắm giữ thông tin tự thực hiện phép tính và khởi tạo hợp lệ: `ProductVariant` (tính `effectivePrice`, `importStock` WAC, `deductStock`), `Order` (`generateOrderCode`, `recalculateTotals`, `transitionTo`), `OrderItem` (`totalPrice`, `getTotalCost`, `releaseReservedStock`), `Cart` (`addOrIncreaseVariant`, `getTotalPrice`), `StockImport.createReceipt()`, `Voucher.createCampaign()`, `UserAddress.composeFullAddress()`, `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`. |
 
 ---
 
-### 1.3. Sáu Mẫu Thiết Kế (GoF Design Patterns)
+### 1.3. Bảy Mẫu Thiết Kế (GoF Design Patterns)
 
 1. **Strategy Pattern:** Họ thuật toán tính giảm giá (`DiscountStrategy`) và họ thuật toán khởi tạo thanh toán (`PaymentStrategy`).
 2. **Factory Pattern (Registry Factory):** `DiscountStrategyFactory` & `PaymentStrategyFactory` tra cứu chiến lược trong `O(1)` qua `EnumMap`.
-3. **State Pattern:** Máy trạng thái đơn hàng đa hình trên `OrderStatus` kết hợp capability interface `StateTransitionTarget` bên trong `Order`.
+3. **State Pattern:** Máy trạng thái đơn hàng đa hình trên `OrderStatus` kết hợp capability interface `StateTransitionTarget` khóa kín bên trong `Order`.
 4. **Observer Pattern:** Phát sự kiện bất biến Java `record OrderStatusChangedEvent` tới `NotificationService` (thông báo in-app) và `EmailService` (gửi email hóa đơn bất đồng bộ).
-5. **Composite Pattern:** Thực thể `Category` tự tham chiếu (`parent` – `children`) biểu diễn cây phân loại thời trang đa cấp (`Nam/Nữ` $\rightarrow$ `Áo/Quần/Đầm` $\rightarrow$ `Áo sơ mi/Đầm chữ A...`).
-6. **Builder & Facade Pattern:** `@Builder` có kiểm tra bất biến trên toàn bộ thực thể miền; `CatalogService` & `AdminManagementService` đóng vai trò Facade điều phối gọn nhẹ cho tầng Controller.
+5. **Composite Pattern:** Thực thể `Category` tự tham chiếu (`parent` – `children`) biểu diễn cây phân loại thời trang đa cấp (`Nam/Nữ` $\rightarrow$ `Áo/Quần/Đầm` $\rightarrow$ `Áo sơ mi/Đầm chữ A...`) kèm kiểm tra chống chu trình.
+6. **Adapter Pattern:** `GoogleJwtPayloadVerifier` chuyển đổi chuỗi JWT Credential từ Google Identity Services sang miền nội bộ `GoogleUserProfile` thông qua cổng `GoogleTokenVerifier`; `PaymentService` bọc giao thức ký số HMAC-SHA512 của VNPay qua `VnPayUrlGenerator`.
+7. **Builder & Facade Pattern:** `@Builder` kiểm tra bất biến trên toàn bộ 21 thực thể miền; `CatalogService` (Storefront Facade) và `AdminManagementService` (Admin Portal Facade) cung cấp giao diện điều phối nhất quán cho tầng Controller.
 
 ---
 
-## 2. Sơ Đồ Ca Sử Dụng Tổng Thể (Use Case Diagram)
+## 2. Phân Tích Yêu Cầu Hướng Đối Tượng (OOA) — Sơ Đồ & Đặc Tả Use Case
+
+### 2.1. Sơ Đồ Ca Sử Dụng Tổng Thể (Use Case Diagram với `<<include>>`, `<<extend>>` & Kế thừa Tác nhân)
 
 ```mermaid
 flowchart LR
-    Guest["👤 Khách vãng lai"]
+    Guest["👤 Khách vãng lai (Guest)"]
     Member["👤 Thành viên (Customer)"]
     Admin["👤 Quản trị viên (Admin)"]
+    VnPayGW["🏦 Cổng VNPay Sandbox"]
 
-    Member -. "Kế thừa quyền" .-> Guest
+    Member -- "Kế thừa tác nhân" --> Guest
 
     subgraph Storefront["Phân hệ Khách hàng (Storefront)"]
-        UC1(["Duyệt danh mục đa cấp & Tìm kiếm, Lọc SP"])
-        UC2(["Quản lý Giỏ hàng & Áp mã Voucher"])
-        UC3(["Đặt hàng (COD / Chuyển khoản / VNPay)"])
-        UC4(["Tra cứu hành trình đơn hàng bằng Mã + SĐT"])
-        UC5(["Đăng ký OTP Email / Đăng nhập JWT & Google"])
-        UC6(["Đồng bộ Giỏ hàng, Sổ địa chỉ & Wishlist"])
-        UC7(["Nhận thông báo đơn hàng & Đánh giá SP đã mua"])
+        UC1(["UC01: Duyệt cây danh mục, Tìm kiếm & Lọc SP"])
+        UC2(["UC02: Quản lý Giỏ hàng"])
+        UC3(["UC03: Đặt hàng (Checkout)"])
+        UC3A(["Kiểm tra mở bán & Trừ tồn kho biến thể"])
+        UC3B(["Áp dụng mã giảm giá Voucher"])
+        UC3C(["Thanh toán trực tuyến VNPay"])
+        UC4(["UC04: Tra cứu đơn hàng bằng Mã + SĐT"])
+        UC5(["UC05: Đăng ký OTP / Đăng nhập JWT & Google"])
+        UC6(["UC06: Đồng bộ Giỏ hàng, Sổ địa chỉ & Wishlist"])
+        UC7(["UC07: Đánh giá SP đã mua hoàn tất"])
+        UC8(["UC08: Hủy đơn hàng chờ xác nhận"])
     end
 
     subgraph AdminPortal["Phân hệ Quản trị & Kho ERP (Admin Portal)"]
-        UC8(["Quản lý Cây danh mục, Màu sắc, Kích cỡ & SP"])
-        UC9(["Lập Phiếu nhập kho ERP & Tính giá vốn WAC"])
-        UC10(["Duyệt vòng đời Đơn hàng & Hoàn kho khi hủy"])
-        UC11(["Quản lý Chiến dịch Voucher & Phản hồi Đánh giá/Liên hệ"])
-        UC12(["Xem Dashboard Doanh thu, Giá vốn & Lợi nhuận gộp"])
+        UC9(["UC09: Quản lý Danh mục, Màu/Size & Sản phẩm"])
+        UC10(["UC10: Lập Phiếu nhập kho ERP"])
+        UC10A(["Tính lại giá vốn bình quân WAC"])
+        UC11(["UC11: Duyệt chuyển trạng thái Đơn hàng"])
+        UC11A(["Hoàn kho & Hoàn lượt Voucher"])
+        UC11B(["Phát sự kiện Thông báo & Email"])
+        UC12(["UC12: Quản lý Chiến dịch Voucher & CSKH"])
+        UC13(["UC13: Xem Dashboard Doanh thu & Lợi nhuận gộp"])
     end
 
     Guest --> UC1
@@ -79,17 +90,177 @@ flowchart LR
 
     Member --> UC6
     Member --> UC7
+    Member --> UC8
 
-    Admin --> UC8
     Admin --> UC9
     Admin --> UC10
     Admin --> UC11
     Admin --> UC12
+    Admin --> UC13
+
+    UC3 -. "<<include>>" .-> UC3A
+    UC3B -. "<<extend>>" .-> UC3
+    UC3C -. "<<extend>>" .-> UC3
+    UC3C --> VnPayGW
+
+    UC8 -. "<<include>>" .-> UC11A
+    UC10 -. "<<include>>" .-> UC10A
+    UC11 -. "<<include>>" .-> UC11B
+    UC11A -. "<<extend>> (khi hủy)" .-> UC11
 ```
 
 ---
 
-## 3. Sơ Đồ Lớp Mô Hình Miền Cốt Lõi (Domain Class Diagram)
+### 2.2. Bảng Đặc Tả Chi Tiết Các Ca Sử Dụng Cốt Lõi (Use Case Specifications)
+
+#### Đặc tả UC03: Đặt hàng & Khởi tạo Thanh toán Đa hình (`Place Order`)
+
+| Mục đặc tả | Nội dung chi tiết |
+| :--- | :--- |
+| **Mã & Tên Use Case** | `UC03` — Đặt hàng & Khởi tạo Thanh toán (`OrderController.createOrder` $\rightarrow$ `OrderService.createOrder`) |
+| **Tác nhân (Actors)** | Khách vãng lai (`Guest`), Thành viên (`Customer`), Hệ thống Cổng VNPay (tác nhân phụ khi chọn `VNPAY`). |
+| **Tiền điều kiện (Preconditions)** | Giỏ hàng có ít nhất 1 biến thể sản phẩm (`ProductVariant`) với số lượng yêu cầu $\ge 1$; thông tin người nhận (Họ tên, SĐT 10 số hợp lệ, Địa chỉ giao hàng) đầy đủ. |
+| **Hậu điều kiện (Postconditions)** | 1. Bản ghi `Order` (trạng thái `PENDING`, `UNPAID`) cùng danh sách bản chụp bất biến `OrderItem` (lưu cứng `unitPrice`, `costPrice`, `sku`, tên màu/size) được lưu bền vững.<br>2. Tồn kho từng `ProductVariant` giảm đúng bằng số lượng đặt dưới khóa bi quan `PESSIMISTIC_WRITE`.<br>3. Nếu có Voucher hợp lệ, `usedCount` tăng 1 (chuyển `EXPIRED` nếu chạm `usageLimit`).<br>4. Nếu là Thành viên, giỏ hàng DB được làm rỗng và địa chỉ giao hàng mới được đồng bộ vào `User` Aggregate Root. |
+| **Luồng sự kiện chính (Main Flow)** | 1. Khách hàng gửi `CreateOrderRequest` (thông tin nhận hàng, phương thức thanh toán, mã Voucher tùy chọn, danh sách `variantId` + `quantity`).<br>2. Hệ thống sinh mã đơn duy nhất qua `Order.generateOrderCode(now)` và khởi tạo `Order` Aggregate Root.<br>3. Với mỗi dòng mặt hàng, hệ thống khóa dòng `ProductVariant` (`SELECT ... FOR UPDATE`), gọi `variant.deductStock(qty)` (tự kiểm tra sản phẩm/màu đang mở bán và đủ tồn), lấy `variant.getEffectivePrice()` và gắn `OrderItem` vào `Order`.<br>4. `Order.recalculateTotals(shippingFee, 0)` tính tạm tính ban đầu.<br>5. Nếu có `voucherCode`, hệ thống khóa dòng `Voucher`, gọi `voucher.validateApplicable(subtotal, now)`, lấy `DiscountStrategy` từ `DiscountStrategyFactory`, tính tiền giảm, gọi `voucher.consumeUsage()` và tính lại tổng thanh toán.<br>6. Lưu `Order`, tra cứu `PaymentStrategy` từ `PaymentStrategyFactory` và gọi `initiatePayment(order, clientIp)` trả về `PaymentInitResult` (kèm `redirectUrl` nếu là `VNPAY`). |
+| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Sản phẩm ngừng kinh doanh):** `ProductVariant.ensureAvailableForSale()` ném `BusinessException(PRODUCT_STOPPED_BUSINESS)` $\rightarrow$ Rollback toàn bộ giao dịch.<br>- **E2 (Không đủ tồn kho / Oversell):** `ProductVariant.deductStock()` ném `BusinessException(INSUFFICIENT_STOCK)` $\rightarrow$ Rollback toàn bộ giao dịch.<br>- **E3 (Voucher hết hạn / chưa tới giờ / hết lượt / chưa đủ đơn tối thiểu):** `Voucher.validateApplicable()` ném `BusinessException` tương ứng $\rightarrow$ Rollback, không trừ kho. |
+
+#### Đặc tả UC03C: Xác nhận Thanh toán Trực tuyến VNPay & Thông báo Observer
+
+| Mục đặc tả | Nội dung chi tiết |
+| :--- | :--- |
+| **Mã & Tên Use Case** | `UC03C` — Xác thực kết quả giao dịch VNPay (`PaymentController` $\rightarrow$ `PaymentService`) |
+| **Tác nhân (Actors)** | Cổng thanh toán VNPay / Trình duyệt Khách hàng. |
+| **Tiền điều kiện (Preconditions)** | Đơn hàng đã tồn tại với `paymentMethod = VNPAY`, chưa bị hủy (`status != CANCELLED`). |
+| **Hậu điều kiện (Postconditions)** | Chữ ký HMAC-SHA512 hợp lệ; `Order` chuyển `paymentStatus = PAID`, `status = PROCESSING`, ghi nhận `confirmedAt`; sự kiện `OrderStatusChangedEvent` được phát tới `NotificationService`. |
+| **Luồng sự kiện chính (Main Flow)** | 1. Cổng VNPay chuyển hướng về `/api/payment/vnpay/callback` kèm các tham số `vnp_*` và `vnp_SecureHash`.<br>2. `PaymentService.verifyVnPayCallback()` băm lại toàn bộ trường `vnp_*` bằng thuật toán HMAC-SHA512 và đối chiếu với `vnp_SecureHash`.<br>3. Khi `vnp_ResponseCode == "00"`, hệ thống nạp `Order` và gọi phương thức miền `order.confirmOnlinePayment()`.<br>4. `Order` cập nhật `paymentStatus = PAID` và ủy quyền sang máy trạng thái `transitionTo(OrderStatus.PROCESSING, null)` để đóng dấu `confirmedAt`.<br>5. `PaymentService` phát `OrderStatusChangedEvent(savedOrder, PROCESSING)` qua `ApplicationEventPublisher`. |
+| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Thiếu hoặc sai chữ ký HMAC-SHA512):** Ném `BusinessException(VNPAY_SIGNATURE_MISSING / VNPAY_SIGNATURE_INVALID)` $\rightarrow$ Từ chối cập nhật đơn.<br>- **E2 (Giao dịch bị hủy ở cổng ngân hàng, mã khác `"00"`):** Giữ nguyên đơn ở trạng thái `PENDING` + `UNPAID` để khách có thể thanh toán lại hoặc hủy đơn chưa thanh toán (`cancelUnpaidCheckout`).<br>- **E3 (Callback trùng lặp nhiều lần):** `Order.confirmOnlinePayment()` kiểm tra `paymentStatus == PAID` và thoát an toàn (Idempotent), không phát trùng sự kiện. |
+
+#### Đặc tả UC10: Lập Phiếu Nhập Kho ERP & Tính Giá Vốn Bình Quân Gia Quyền (WAC)
+
+| Mục đặc tả | Nội dung chi tiết |
+| :--- | :--- |
+| **Mã & Tên Use Case** | `UC10` — Lập phiếu nhập kho ERP (`AdminController.createStockImport` $\rightarrow$ `StockImportService.createStockImport`) |
+| **Tác nhân (Actors)** | Quản trị viên / Thủ kho (`ROLE_ADMIN`). |
+| **Tiền điều kiện (Preconditions)** | Quản trị viên đã xác thực JWT với quyền `ROLE_ADMIN`; phiếu nhập có tên nhà cung cấp và ít nhất 1 dòng biến thể với `quantity > 0`, `unitCost >= 1000`. |
+| **Hậu điều kiện (Postconditions)** | Chứng từ `StockImport` và các dòng bất biến `StockImportItem` được lưu vào CSDL; từng `ProductVariant` được cộng tồn kho và cập nhật `costPrice` theo công thức bình quân gia quyền. |
+| **Luồng sự kiện chính (Main Flow)** | 1. Admin gửi `CreateStockImportRequest` (nhà cung cấp, ghi chú, danh sách mặt hàng nhập).<br>2. `StockImport.createReceipt(...)` (GRASP Creator) kiểm tra tên nhà cung cấp và sinh mã phiếu `NK-yyMMdd-xxxx`.<br>3. Với từng dòng nhập, hệ thống khóa dòng `ProductVariant` (`findByIdForUpdate`) và gọi `variant.importStock(qty, unitCost)`.<br>4. `ProductVariant` tự tính lại giá vốn bình quân gia quyền: `costPrice = (currentStock * oldCost + qty * unitCost) / (currentStock + qty)` (làm tròn 2 chữ số thập phân `HALF_UP`) và tăng `stock`.<br>5. Khởi tạo `StockImportItem` (tự tính `subtotal = qty * unitCost`) và đưa vào `stockImport.addItem(item)` để cộng dồn `totalCost`.<br>6. Lưu chứng từ `StockImport` và trả về `StockImportResponseDto`. |
+| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Biến thể không tồn tại):** Ném `ResourceNotFoundException(VARIANT_NOT_FOUND)` $\rightarrow$ Rollback toàn bộ phiếu nhập.<br>- **E2 (Số lượng $\le 0$ hoặc giá vốn âm):** `ProductVariant.importStock()` / `StockImportItem` ném `BusinessException` $\rightarrow$ Rollback. |
+
+#### Đặc tả UC08 & UC11: Chuyển Trạng Thái Vòng Đời Đơn Hàng & Hủy Đơn Hoàn Kho
+
+| Mục đặc tả | Nội dung chi tiết |
+| :--- | :--- |
+| **Mã & Tên Use Case** | `UC08` / `UC11` — Duyệt trạng thái đơn hàng & Hủy đơn (`OrderService.updateAdminOrderStatus` / `cancelMyOrder`) |
+| **Tác nhân (Actors)** | Thành viên (`Customer` — chỉ được hủy đơn `PENDING` của chính mình) hoặc Quản trị viên (`Admin` — duyệt toàn bộ vòng đời). |
+| **Tiền điều kiện (Preconditions)** | Đơn hàng tồn tại; trạng thái đích nằm trong tập `OrderStatus.allowedNextStatuses()` của trạng thái hiện tại. |
+| **Hậu điều kiện (Postconditions)** | Trạng thái đơn, mốc thời gian tương ứng (`confirmedAt` / `shippingAt` / `completedAt` / `cancelledAt`) và `paymentStatus` được cập nhật nhất quán; nếu `CANCELLED` thì hoàn tồn kho + hoàn lượt Voucher; các Observer nhận được sự kiện `OrderStatusChangedEvent`. |
+| **Luồng sự kiện chính (Main Flow)** | 1. Tác nhân gửi yêu cầu đổi trạng thái hoặc hủy đơn.<br>2. Nếu là Khách hàng, `order.cancelByCustomer(currentUser, reason)` kiểm tra quyền sở hữu `ensureOwnedBy` và điều kiện `status == PENDING`.<br>3. `order.transitionTo(targetStatus, reason)` kiểm tra `status.canTransitionTo(targetStatus)` rồi gọi đa hình `targetStatus.applyEntryEffects(...)`.<br>4. Nếu đích là `COMPLETED`: đóng dấu `completedAt` và chuyển `paymentStatus = PAID`. Nếu đích là `CANCELLED`: đóng dấu `cancelledAt`, đổi `PAID` $\rightarrow$ `REFUNDED` và gọi `OrderItem::releaseReservedStock` hoàn tồn kho cho từng biến thể; `OrderService` gọi `voucher.restoreUsage()` nếu đơn có gắn mã giảm giá.<br>5. Lưu `Order` và phát `OrderStatusChangedEvent` để `NotificationService` tạo thông báo in-app và `EmailService` gửi email hóa đơn bất đồng bộ (khi `COMPLETED`). |
+| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Chuyển trạng thái lùi hoặc từ trạng thái kết thúc `COMPLETED` / `CANCELLED`):** `Order.transitionTo()` ném `BusinessException(ORDER_STATUS_INVALID)`.<br>- **E2 (Khách hàng hủy đơn của người khác):** `Order.ensureOwnedBy()` ném `ForbiddenException(FORBIDDEN)`.<br>- **E3 (Khách hàng hủy đơn đã sang `PROCESSING` / `SHIPPING`):** Ném `BusinessException(CANNOT_CANCEL_ORDER)`. |
+
+---
+
+## 3. Sơ Đồ Hoạt Động Quy Trình Nghiệp Vụ (Activity Diagrams)
+
+### 3.1. Sơ Đồ Hoạt Động — Quy Trình Đặt Hàng, Áp Mã Voucher & Thanh Toán Đa Hình
+
+```mermaid
+flowchart TD
+    Start(["Bắt đầu: Khách hàng gửi yêu cầu Đặt hàng"]) --> ValidateReq["Kiểm tra dữ liệu đầu vào (@Valid CreateOrderRequest)"]
+    ValidateReq --> SyncUser{"Đã đăng nhập?"}
+    SyncUser -- "Có" --> AttachProfile["Bổ sung SĐT nếu trống & Đồng bộ địa chỉ vào User Aggregate"]
+    SyncUser -- "Không (Guest)" --> InitOrder["Order.generateOrderCode() & Khởi tạo Order (PENDING, UNPAID)"]
+    AttachProfile --> InitOrder
+
+    InitOrder --> LoopItem["Duyệt từng mặt hàng: Khóa bi quan ProductVariant (FOR UPDATE)"]
+    LoopItem --> CheckSale{"Biến thể đang mở bán\n& đủ tồn kho?"}
+    CheckSale -- "Không" --> RollbackErr(["Ném BusinessException & Rollback giao dịch"])
+    CheckSale -- "Có" --> Deduct["variant.deductStock(qty) & Tạo bản chụp bất biến OrderItem"]
+    Deduct --> MoreItems{"Còn mặt hàng\ntrong giỏ?"}
+    MoreItems -- "Còn" --> LoopItem
+    MoreItems -- "Hết" --> CalcBase["order.recalculateTotals(shippingFee, 0)"]
+
+    CalcBase --> HasVoucher{"Có nhập mã\nVoucher?"}
+    HasVoucher -- "Không" --> SaveOrder["Lưu Order & Xóa giỏ hàng tạm (nếu là Thành viên)"]
+    HasVoucher -- "Có" --> LockVoucher["Khóa dòng Voucher (FOR UPDATE) & voucher.validateApplicable()"]
+    LockVoucher --> VoucherValid{"Voucher hợp lệ?"}
+    VoucherValid -- "Không" --> RollbackErr
+    VoucherValid -- "Có" --> CalcDisc["DiscountStrategyFactory -> strategy.calculateDiscount()"]
+    CalcDisc --> ConsumeVoucher["voucher.consumeUsage() & order.recalculateTotals(shippingFee, discount)"]
+    ConsumeVoucher --> SaveOrder
+
+    SaveOrder --> SelectPay["PaymentStrategyFactory.getStrategy(paymentMethod)"]
+    SelectPay --> InitPay["paymentStrategy.initiatePayment(order, clientIp)"]
+    InitPay --> NeedRedirect{"requiresRedirect() == true?\n(Cổng VNPay)"}
+    NeedRedirect -- "Có" --> ReturnUrl(["Trả về OrderResponseDto kèm paymentUrl sang cổng VNPay"])
+    NeedRedirect -- "Không (COD / Chuyển khoản)" --> ReturnSuccess(["Trả về OrderResponseDto xác nhận đặt hàng thành công"])
+```
+
+---
+
+### 3.2. Sơ Đồ Hoạt Động — Quy Trình Nhập Kho ERP & Tính Giá Vốn Bình Quân (WAC)
+
+```mermaid
+flowchart TD
+    Start(["Bắt đầu: Admin gửi Phiếu nhập kho (CreateStockImportRequest)"]) --> CreateReceipt["StockImport.createReceipt(supplierName, note, creatorEmail)"]
+    CreateReceipt --> ValidSupplier{"Tên nhà cung cấp\nhợp lệ?"}
+    ValidSupplier -- "Trống" --> ThrowInvalid(["Ném BusinessException(INVALID_INPUT)"])
+    ValidSupplier -- "Hợp lệ" --> NextLine["Lấy dòng nhập tiếp theo & Khóa dòng ProductVariant (FOR UPDATE)"]
+
+    NextLine --> CalcWac["variant.importStock(quantity, unitCost):\nTính lại giá vốn bình quân gia quyền (WAC) & Cộng tồn kho"]
+    CalcWac --> CreateLine["Khởi tạo StockImportItem bất biến (tự tính subtotal = qty * unitCost)"]
+    CreateLine --> AddToReceipt["stockImport.addItem(item) -> Tự động cộng dồn totalCost"]
+    AddToReceipt --> HasMore{"Còn dòng mặt hàng\ntrong phiếu?"}
+    HasMore -- "Còn" --> NextLine
+    HasMore -- "Hết" --> PersistReceipt["Lưu StockImport (Cascade toàn bộ StockImportItem) & Commit"]
+    PersistReceipt --> Done(["Kết thúc: Trả về StockImportResponseDto"])
+```
+
+---
+
+## 4. Thiết Kế Kiến Trúc & Sơ Đồ Lớp (OOD — Architecture & Class Diagrams)
+
+### 4.1. Sơ Đồ Kiến Trúc Phân Tầng Giàu Nghiệp Vụ (Rich Layered Architecture)
+
+```mermaid
+flowchart TB
+    subgraph Presentation["Tầng Giao Tiếp API (Presentation Layer — 11 REST Controllers)"]
+        Controllers["AuthController | CatalogController | CartController | OrderController\nPaymentController | AccountController | AdminController | NotificationController..."]
+        DTOs["Typed Request / Response DTOs (@Valid) + GlobalExceptionHandler"]
+    end
+
+    subgraph Application["Tầng Điều Phối Ứng Dụng (Application Services & Facades)"]
+        StorefrontFacade["CatalogService (Storefront Facade)"]
+        AdminFacade["AdminManagementService (Admin Facade)"]
+        AppServices["OrderService | PaymentService | AuthService | CartService\nAccountService | StockImportService | ProductStatsService | AnalyticsService"]
+        Mappers["Pure Mappers: OrderMapper | CatalogMapper"]
+    end
+
+    subgraph Domain["Tầng Miền Nghiệp Vụ & Mẫu Đa Hình (Rich Domain Model & Patterns)"]
+        Aggregates["Aggregate Roots & Entities (21 @Entity — Zero Public Setters):\nProduct, ProductVariant, Category, Order, OrderItem, Voucher, Cart, User, StockImport..."]
+        Strategies["Strategy + Factory + DIP Ports:\nDiscountStrategy | PaymentStrategy | VnPayUrlGenerator | OtpService | GoogleTokenVerifier"]
+        Events["Domain Events & Exceptions:\nOrderStatusChangedEvent | DomainException Hierarchy"]
+    end
+
+    subgraph Infrastructure["Tầng Hạ Tầng Kỹ Thuật (Infrastructure & Persistence)"]
+        Repos["21 Spring Data JpaRepository Interfaces (Pessimistic Locking)"]
+        Adapters["InMemoryOtpService | GoogleJwtPayloadVerifier | EmailService (Async SMTP) | VnPayConfig"]
+    end
+
+    Controllers --> DTOs
+    Controllers --> StorefrontFacade
+    Controllers --> AdminFacade
+    Controllers --> AppServices
+    AppServices --> Mappers
+    StorefrontFacade --> Domain
+    AdminFacade --> Domain
+    AppServices --> Domain
+    AppServices --> Repos
+    Adapters -. "Thực thi DIP Ports" .-> Strategies
+```
+
+---
+
+### 4.2. Sơ Đồ Lớp Mô Hình Miền Cốt Lõi (Domain Class Diagram)
 
 Sơ đồ dưới đây thể hiện quan hệ **Kế thừa (`<|--`)**, **Hợp thành chặt / Composition (`*--`)**, **Kết tập đệ quy / Composite (`o--`)** và **Liên kết (`-->`)** khớp chính xác với mã nguồn gói `com.fashionshop.be.domain`:
 
@@ -179,7 +350,8 @@ classDiagram
         +attachCustomerIfAbsent(User) void
         +verifyTrackingPhone(String) void
         +cancelByCustomer(User, String) void
-        +cancelUnpaidCheckout(String) void
+        +cancelUnpaidCheckout(User, String) void
+        +ensurePayableBy(User, String) void
         +recalculateTotals(BigDecimal, BigDecimal) void
         +confirmOnlinePayment() void
         +transitionTo(OrderStatus, String) void
@@ -196,6 +368,7 @@ classDiagram
         -BigDecimal totalPrice
         +getTotalCost() BigDecimal
         ~assignToOrder(Order) void
+        ~releaseReservedStock() void
     }
 
     class StockImport {
@@ -226,6 +399,7 @@ classDiagram
         -VoucherStatus status
         +createCampaign(...)$ Voucher
         +isUsableAt(LocalDateTime) boolean
+        +resolvePhase(LocalDateTime) VoucherPhase
         +validateApplicable(BigDecimal, LocalDateTime) void
         +consumeUsage() void
         +restoreUsage() void
@@ -236,8 +410,10 @@ classDiagram
     class Cart {
         -User user
         -List~CartItem~ items
-        +addItem(CartItem) void
-        +removeItem(CartItem) void
+        +addOrIncreaseVariant(ProductVariant, int) CartItem
+        +syncVariant(ProductVariant, int, int) void
+        +updateItemQuantity(Long, int) void
+        +removeItemById(Long) void
         +clear() void
         +getTotalItems() int
         +getTotalPrice() BigDecimal
@@ -255,10 +431,21 @@ classDiagram
         +changePasswordHash(String) void
         +fillPhoneIfAbsent(String) boolean
         +addAddress(UserAddress) void
-        +selectDefaultAddress(UserAddress) void
+        +updateAddress(...) UserAddress
+        +findOwnedAddress(Long) UserAddress
         +removeAddress(UserAddress) void
         +lockAccount() void
         +unlockAccount() void
+    }
+
+    class UserAddress {
+        -String recipientName
+        -String phone
+        -String fullAddress
+        -boolean isDefault
+        +composeFullAddress(...)$ String
+        +updateDetails(...) void
+        +rebalanceDefaultAmong(List~UserAddress~, boolean) void
     }
 
     class Review {
@@ -282,6 +469,7 @@ classDiagram
     BaseEntity <|-- Voucher
     BaseEntity <|-- Cart
     BaseEntity <|-- User
+    BaseEntity <|-- UserAddress
     BaseEntity <|-- Review
 
     Category o-- "0..*" Category : parent / children
@@ -292,6 +480,7 @@ classDiagram
     OrderItem "0..*" --> "0..1" ProductVariant : references
     StockImport "1" *-- "1..*" StockImportItem : owns snapshot
     StockImportItem "0..*" --> "1" ProductVariant : updates WAC
+    User "1" *-- "0..*" UserAddress : owns address book
     User "1" <-- "0..*" Order : places
     User "1" <-- "0..*" Review : writes
     Product "1" <-- "0..*" Review : receives
@@ -299,7 +488,7 @@ classDiagram
 
 ---
 
-## 4. Sơ Đồ Lớp Các Mẫu Thiết Kế & Cây Ngoại Lệ (Design Patterns Class Diagram)
+### 4.3. Sơ Đồ Lớp Các Mẫu Thiết Kế, Cổng Trừu Tượng DIP & Cây Ngoại Lệ (Design Patterns & DIP Class Diagram)
 
 ```mermaid
 classDiagram
@@ -358,6 +547,33 @@ classDiagram
         +getStrategy(PaymentMethod) PaymentStrategy
     }
 
+    class OtpService {
+        <<interface>>
+        +getExpirySeconds() int
+        +issueOtp(OtpPurpose, String) String
+        +verifyAndConsumeOtp(OtpPurpose, String, String) void
+    }
+
+    class InMemoryOtpService {
+        -Map~OtpKey, OtpEntry~ otpStore
+        +issueOtp(OtpPurpose, String) String
+        +verifyAndConsumeOtp(OtpPurpose, String, String) void
+    }
+
+    class GoogleTokenVerifier {
+        <<interface>>
+        +verifyAndExtractProfile(String) GoogleUserProfile
+    }
+
+    class GoogleJwtPayloadVerifier {
+        +verifyAndExtractProfile(String) GoogleUserProfile
+    }
+
+    class AuthService {
+        -OtpService otpService
+        -GoogleTokenVerifier googleTokenVerifier
+    }
+
     class OrderStatusChangedEvent {
         <<record>>
         +Order order
@@ -385,6 +601,11 @@ classDiagram
     VnPayPaymentStrategy --> VnPayUrlGenerator : depends on (DIP)
     VnPayUrlGenerator <|.. PaymentService : implements
 
+    AuthService --> OtpService : depends on (DIP)
+    AuthService --> GoogleTokenVerifier : depends on (DIP)
+    OtpService <|.. InMemoryOtpService : implements
+    GoogleTokenVerifier <|.. GoogleJwtPayloadVerifier : implements
+
     DomainException <|-- BusinessException
     DomainException <|-- ResourceNotFoundException
     DomainException <|-- ForbiddenException
@@ -393,7 +614,9 @@ classDiagram
 
 ---
 
-## 5. Sơ Đồ Tuần Tự Luồng Đặt Hàng & Thanh Toán Đa Hình (Sequence Diagram)
+## 5. Bộ Sơ Đồ Tuần Tự Tương Tác Đối Tượng (4 Sequence Diagrams)
+
+### 5.1. Sequence Diagram 1 — Luồng Đặt Hàng, Khóa Bi Quan & Thanh Toán Đa Hình
 
 ```mermaid
 sequenceDiagram
@@ -441,20 +664,134 @@ sequenceDiagram
 
 ---
 
-## 6. Sơ Đồ Máy Trạng Thái Đơn Hàng & Observer Event (State Machine Diagram)
+### 5.2. Sequence Diagram 2 — Luồng Xác Nhận Callback VNPay & Phát Sự Kiện Observer
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor VnPay as Cổng VNPay / Trình duyệt
+    participant PC as PaymentController
+    participant PS as PaymentService
+    participant VC as VnPayConfig
+    participant O as Order
+    participant OS_Enum as OrderStatus.PROCESSING
+    participant Bus as ApplicationEventPublisher
+    participant NS as NotificationService
+    participant ES as EmailService
+
+    VnPay->>PC: GET /api/payment/vnpay/callback?vnp_TxnRef=...&vnp_SecureHash=...
+    PC->>PS: verifyVnPayCallback(queryParams)
+    PS->>VC: hashAllFields(vnpFields) [HMAC-SHA512]
+    VC-->>PS: calculatedHash
+
+    alt Chữ ký khớp & vnp_ResponseCode == "00"
+        PS->>O: confirmOnlinePayment()
+        O->>O: paymentStatus = PAID
+        O->>OS_Enum: transitionTo(PROCESSING, null) -> applyEntryEffects()
+        OS_Enum->>O: onEnterProcessing(now) [ghi confirmedAt]
+        PS->>Bus: publishEvent(OrderStatusChangedEvent(order, PROCESSING))
+        Bus->>NS: @EventListener onOrderStatusChanged(event)
+        NS->>NS: Lưu Notification("Đơn hàng đang chuẩn bị")
+        Bus->>ES: @EventListener onOrderStatusChanged(event)
+    end
+
+    PS-->>PC: VnPayCallbackResult(success, orderCode, transactionNo)
+    PC-->>VnPay: 200 OK ApiResponse<VnPayCallbackResult>
+```
+
+---
+
+### 5.3. Sequence Diagram 3 — Luồng Nhập Kho ERP & Tự Động Tính Giá Vốn Bình Quân (WAC)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Quản trị viên (Admin)
+    participant AC as AdminController
+    participant SIS as StockImportService
+    participant SI as StockImport
+    participant PV as ProductVariant
+    participant SII as StockImportItem
+    participant Repo as StockImportRepository
+
+    Admin->>AC: POST /api/admin/stock-imports (CreateStockImportRequest)
+    AC->>SIS: createStockImport(request)
+    SIS->>SI: StockImport.createReceipt(supplierName, note, creatorEmail)
+    SI-->>SIS: stockImport (mã NK-yyMMdd-xxxx)
+
+    loop Với từng biến thể nhập kho
+        SIS->>PV: findByIdForUpdate(variantId) [Pessimistic Lock]
+        SIS->>PV: importStock(quantity, unitCost)
+        Note over PV: Tính WAC = (oldStock*oldCost + qty*unitCost) / newStock\nvà tăng stock += quantity
+        SIS->>SII: StockImportItem.builder(variant, quantity, unitCost).build()
+        Note over SII: Tự tính subtotal = quantity * unitCost
+        SIS->>SI: addItem(importItem)
+        SI->>SI: recalculateTotalCost()
+    end
+
+    SIS->>Repo: save(stockImport)
+    Repo-->>SIS: savedStockImport
+    SIS-->>AC: StockImportResponseDto
+    AC-->>Admin: 200 OK ApiResponse<StockImportResponseDto>
+```
+
+---
+
+### 5.4. Sequence Diagram 4 — Luồng Hủy Đơn Hàng, Tự Động Hoàn Kho & Hoàn Lượt Voucher
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer as Thành viên (Customer)
+    participant OC as OrderController
+    participant OS as OrderService
+    participant O as Order
+    participant CancelEnum as OrderStatus.CANCELLED
+    participant OI as OrderItem
+    participant PV as ProductVariant
+    participant V as Voucher
+    participant Bus as ApplicationEventPublisher
+
+    Customer->>OC: PUT /api/orders/{code}/cancel (CancelOrderRequest)
+    OC->>OS: cancelMyOrder(code, reason)
+    OS->>O: cancelByCustomer(currentUser, reason)
+    O->>O: ensureOwnedBy(currentUser) & kiểm tra status == PENDING
+    O->>CancelEnum: transitionTo(CANCELLED, reason) -> applyEntryEffects()
+    CancelEnum->>O: onEnterCancelled(now, reason)
+
+    loop Với từng OrderItem trong đơn
+        O->>OI: releaseReservedStock()
+        OI->>PV: restoreStock(quantity)
+    end
+
+    opt Đơn hàng có áp dụng Voucher
+        OS->>V: restoreUsage()
+        Note over V: Giảm usedCount -= 1;\nKích hoạt lại ACTIVE nếu chưa hết hạn
+    end
+
+    OS->>Bus: publishEvent(OrderStatusChangedEvent(savedOrder, CANCELLED))
+    OS-->>OC: OrderResponseDto (status = CANCELLED)
+    OC-->>Customer: 200 OK ApiResponse<OrderResponseDto>
+```
+
+---
+
+## 6. Sơ Đồ Máy Trạng Thái Nghiệp Vụ (State Machine Diagrams)
+
+### 6.1. Máy Trạng Thái Vòng Đời Đơn Hàng (`OrderStatus`)
 
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING : Khởi tạo đơn hàng (Order.builder)
 
     PENDING --> PROCESSING : Admin xác nhận / VNPay callback thành công\n[confirmOnlinePayment() / enterProcessing()]
-    PENDING --> CANCELLED : Khách hủy hoặc Admin hủy\n[restoreStock() + restoreUsage()]
+    PENDING --> CANCELLED : Khách hủy hoặc Admin hủy\n[releaseReservedStock() + restoreUsage()]
 
     PROCESSING --> SHIPPING : Bàn giao đơn vị vận chuyển\n[enterShipping() -> ghi shippingAt]
-    PROCESSING --> CANCELLED : Admin hủy đơn\n[restoreStock() + hoàn tiền nếu PAID]
+    PROCESSING --> CANCELLED : Admin hủy đơn\n[releaseReservedStock() + REFUNDED nếu PAID]
 
     SHIPPING --> COMPLETED : Giao hàng thành công\n[enterCompleted() -> PAID, phát Event gửi Email + Notification]
-    SHIPPING --> CANCELLED : Giao thất bại / Hoàn hàng\n[restoreStock() + REFUNDED nếu PAID]
+    SHIPPING --> CANCELLED : Giao thất bại / Hoàn hàng\n[releaseReservedStock() + REFUNDED nếu PAID]
 
     COMPLETED --> [*]
     CANCELLED --> [*]
@@ -462,11 +799,37 @@ stateDiagram-v2
 
 ---
 
-## 7. Gợi Ý Trả Lời Nhanh Khi Giảng Viên Hỏi Vấn Đáp
+### 6.2. Máy Trạng Thái Vòng Đời Chiến Dịch Mã Giảm Giá (`VoucherStatus`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> SCHEDULED : Tạo chiến dịch có startDate > hiện tại\n[Voucher.createCampaign()]
+    [*] --> ACTIVE : Tạo chiến dịch có hiệu lực ngay
+
+    SCHEDULED --> ACTIVE : Đến thời điểm startDate hoặc Admin bấm START_NOW\n[startNow() / consumeUsage()]
+    SCHEDULED --> CANCELLED : Admin hủy chiến dịch\n[cancel()]
+
+    ACTIVE --> EXPIRED : Quá hạn endDate, chạm trần usageLimit hoặc END_EARLY\n[consumeUsage() / endEarly()]
+    ACTIVE --> CANCELLED : Admin hủy chiến dịch\n[cancel()]
+
+    EXPIRED --> ACTIVE : Khách hủy đơn hoàn lượt khi chưa quá endDate\n[restoreUsage()]
+
+    CANCELLED --> [*]
+```
+
+---
+
+## 7. Gợi Ý Trả Lời Nhanh Khi Giảng Viên Hỏi Vấn Đáp Môn OOSD
 
 1. ***"Tại sao dự án của em là Hướng đối tượng thực sự chứ không phải lập trình thủ tục trên Spring Boot?"***
-   - Trả lời: Trong đồ án này, `Service` chỉ đóng vai trò **Application Coordinator** (quản lý giao dịch `@Transactional`, gọi Repository, phát sự kiện), còn **logic nghiệp vụ cốt lõi và bảo vệ bất biến nằm trong chính các Domain Entity**: `ProductVariant` tự tính giá vốn bình quân gia quyền khi nhập kho và chặn âm kho; `Order` tự tính tổng tiền và kiểm soát máy trạng thái; `OrderItem` là bản ghi lịch sử bất biến không có setter công khai; `Category` tự duyệt đệ quy cây danh mục.
+   - **Trả lời:** Trong đồ án này, tầng `Service` chỉ đóng vai trò **Application Coordinator** (quản lý giao dịch `@Transactional`, khóa dòng CSDL, phát sự kiện), còn **logic nghiệp vụ cốt lõi và bảo vệ bất biến nằm trong chính 21 Domain Entity (Rich Domain Model)**: toàn bộ thực thể không có `public setter`; `ProductVariant` tự tính giá vốn bình quân gia quyền (WAC) và chặn âm kho; `Order` tự tính tổng tiền và kiểm soát máy trạng thái; `OrderItem` là bản ghi lịch sử bất biến tự hoàn kho khi hủy đơn; `User` là Aggregate Root kiểm soát tính duy nhất của địa chỉ mặc định; `Category` tự duyệt đệ quy cây danh mục.
 2. ***"Nếu thầy yêu cầu thêm loại khuyến mãi 'Mua từ 1 triệu giảm tối đa phí ship' hoặc thêm cổng thanh toán MoMo thì em sửa ở đâu?"***
-   - Trả lời: Nhờ áp dụng **Strategy + Registry Factory** theo nguyên lý **Open/Closed (OCP)** và **Dependency Inversion (DIP)**, em chỉ cần khai báo thêm hằng trong `enum` và tạo một lớp `@Component` mới thực thi `DiscountStrategy` hoặc `PaymentStrategy`. Spring tự động tiêm lớp mới vào `EnumMap` của Factory mà **không cần sửa lại `OrderService` hay Factory cũ**.
+   - **Trả lời:** Nhờ áp dụng **Strategy + Registry Factory** theo nguyên lý **Open/Closed (OCP)** và **Dependency Inversion (DIP)**, em chỉ cần khai báo thêm hằng trong `enum` (cùng quy tắc `validateTerms()` nếu là `DiscountType`) và tạo một lớp `@Component` mới thực thi `DiscountStrategy` hoặc `PaymentStrategy`. Spring tự động đăng ký lớp mới vào `EnumMap` của Factory mà **không cần sửa lại `OrderService` hay Factory cũ**.
 3. ***"Tại sao khi đơn hàng chuyển trạng thái hoàn tất, `OrderService` không gọi thẳng `EmailService.sendEmail()`?"***
-   - Trả lời: Để đảm bảo **Low Coupling (GRASP)** và **Single Responsibility (SOLID)** thông qua **Observer Pattern**: `OrderService` chỉ phát sự kiện `OrderStatusChangedEvent`, còn `NotificationService` và `EmailService` tự đăng ký `@EventListener` độc lập. Nhờ vậy, nếu sau này thêm tích hợp cộng điểm tích lũy hoặc bắn thông báo Zalo OA, `OrderService` hoàn toàn không phải sửa đổi.
+   - **Trả lời:** Để đảm bảo **Low Coupling (GRASP)** và **Single Responsibility (SOLID)** thông qua **Observer Pattern**: `OrderService` và `PaymentService` chỉ phát sự kiện bất biến `OrderStatusChangedEvent`, còn `NotificationService` và `EmailService` tự đăng ký `@EventListener` độc lập. Nếu sau này thêm tích hợp cộng điểm thành viên hoặc bắn tin nhắn Zalo OA, `OrderService` hoàn toàn không phải sửa đổi.
+4. ***"Ngoài `BaseEntity` và `DomainException`, tại sao em không cho `Admin` và `Customer` kế thừa từ `User`, hoặc `PercentVoucher` kế thừa từ `Voucher`?"***
+   - **Trả lời:** Đồ án vận dụng nguyên lý thiết kế kinh điển của Gang of Four: **Ưu tiên Hợp thành hơn Kế thừa (*Favor Composition over Inheritance*)**. Nếu tách `Admin` và `Customer` thành hai lớp kế thừa riêng biệt trong CSDL, khi nâng quyền tài khoản sẽ phải xóa bản ghi cũ tạo bản ghi mới làm gãy khóa ngoại lịch sử đơn hàng; việc gắn thuộc tính `Role` giúp thay đổi vai trò linh hoạt mà bảo toàn định danh (`Identity`). Tương tự, với `Voucher` và `Order`, phần thuật toán biến đổi được tách sang `DiscountStrategy`, `PaymentStrategy` và máy trạng thái `OrderStatus` giúp mở rộng linh hoạt theo nguyên lý **OCP** mà không làm phình to cây kế thừa JPA.
+5. ***"Tại sao trong gói `dto` lại dùng `@Data` (có setter) trong khi gói `domain.entity` tuyệt đối cấm public setter?"***
+   - **Trả lời:** Theo kiến trúc phân tầng của Martin Fowler (*Patterns of Enterprise Application Architecture*), **DTO (Data Transfer Object)** chỉ là cấu trúc vận chuyển dữ liệu tuần tự hóa JSON ở biên mạng (không mang trạng thái sống của miền nghiệp vụ), cần setter/constructor cho bộ giải mã Jackson và kiểm tra cú pháp `@Valid`. Ngược lại, **Domain Entity** đại diện cho các đối tượng nghiệp vụ có vòng đời và bất biến nội tại (như số dư kho, trạng thái đơn, giá vốn), nên bắt buộc khóa kín `setter` để không ai có thể làm hỏng dữ liệu từ bên ngoài.
+6. ***"Nếu hệ thống mở rộng lên nhiều server (Scale-out) và không lưu OTP trên RAM được nữa thì sửa `AuthService` thế nào?"***
+   - **Trả lời:** Em đã áp dụng **Dependency Inversion Principle (DIP)**: `AuthService` chỉ phụ thuộc vào interface `OtpService`, còn `InMemoryOtpService` chỉ là một cài đặt hạ tầng hiện tại. Khi chuyển sang Redis phân tán, em chỉ cần viết lớp `RedisOtpService implements OtpService` mà không phải sửa bất kỳ dòng code nào trong `AuthService`.

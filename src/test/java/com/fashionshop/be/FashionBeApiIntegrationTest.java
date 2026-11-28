@@ -9,6 +9,8 @@ import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.ProductVariantRepository;
+import com.fashionshop.be.service.AccountService;
+import com.fashionshop.be.service.AdminManagementService;
 import com.fashionshop.be.service.AnalyticsService;
 import com.fashionshop.be.service.AuthService;
 import com.fashionshop.be.service.CatalogService;
@@ -40,6 +42,12 @@ class FashionBeApiIntegrationTest {
 
     @Autowired
     private CatalogService catalogService;
+
+    @Autowired
+    private AdminManagementService adminManagementService;
+
+    @Autowired
+    private AccountService accountService;
 
     @Autowired
     private OrderService orderService;
@@ -78,11 +86,25 @@ class FashionBeApiIntegrationTest {
                         .dateOfBirth(java.time.LocalDate.of(2002, 6, 12))
                         .otpCode(otpCode)
                         .password("123456")
+                        .province("TP. Hồ Chí Minh")
+                        .district("Quận 1")
+                        .ward("Phường Bến Nghé")
+                        .streetAddress("88 Đồng Khởi")
                         .build()
         );
         assertNotNull(regResp.getToken());
         assertEquals("FEMALE", regResp.getUser().getGender());
         assertEquals("2002-06-12", regResp.getUser().getDateOfBirth());
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        "newmember@luxe.vn", null, List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))
+                )
+        );
+        List<AuthDtos.AddressDto> regAddresses = accountService.getMyAddresses();
+        assertEquals(1, regAddresses.size());
+        assertTrue(regAddresses.get(0).isDefault());
+        assertEquals("88 Đồng Khởi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh", regAddresses.get(0).getFullAddress());
 
         // 2. Customer authentication
         AuthDtos.AuthResponse customerAuth = authService.login(
@@ -157,7 +179,7 @@ class FashionBeApiIntegrationTest {
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> catalogService.getProductBySlug(String.valueOf(products.get(0).getId())));
         assertEquals(ErrorCode.INVALID_PRODUCT_SLUG, ex.getErrorCode());
 
-        CatalogDtos.ProductResponseDto existingProd = catalogService.getProductById(products.get(0).getId());
+        CatalogDtos.ProductResponseDto existingProd = adminManagementService.getProductById(products.get(0).getId());
         CatalogDtos.AdminProductUpsertRequest updateReq = new CatalogDtos.AdminProductUpsertRequest(
                 existingProd.getName(),
                 existingProd.getDescription(),
@@ -174,7 +196,7 @@ class FashionBeApiIntegrationTest {
                 existingProd.getAdminVariants(),
                 "published"
         );
-        CatalogDtos.ProductResponseDto updatedProd = catalogService.updateAdminProduct(existingProd.getId(), updateReq);
+        CatalogDtos.ProductResponseDto updatedProd = adminManagementService.updateAdminProduct(existingProd.getId(), updateReq);
         assertEquals(existingProd.getId(), updatedProd.getId());
         assertEquals(initialStock + 15, productVariantRepository.findById(variantId).orElseThrow().getStock());
 
@@ -185,7 +207,7 @@ class FashionBeApiIntegrationTest {
                 .category(existingProd.getCategory().getSlug())
                 .status("draft")
                 .build();
-        CatalogDtos.ProductResponseDto savedDraft = catalogService.createAdminProduct(draftReq);
+        CatalogDtos.ProductResponseDto savedDraft = adminManagementService.createAdminProduct(draftReq);
         assertFalse(savedDraft.isActive());
         assertTrue(savedDraft.getOptions().isEmpty(), "Draft placeholder should not leak dummy options");
 
@@ -215,7 +237,7 @@ class FashionBeApiIntegrationTest {
                 .variants(List.of(vBlackS, vBlackM))
                 .status("published")
                 .build();
-        CatalogDtos.ProductResponseDto createdNewProd = catalogService.createAdminProduct(newProdReq);
+        CatalogDtos.ProductResponseDto createdNewProd = adminManagementService.createAdminProduct(newProdReq);
         assertEquals("41M8939", createdNewProd.getSku());
         assertEquals(20, createdNewProd.getTotalStock(), "1-step initial stock should create StockImport and populate stock");
         assertTrue(createdNewProd.getAdminVariants().get(0).getSku().matches("^[A-Za-z0-9_-]+$"));
@@ -228,7 +250,7 @@ class FashionBeApiIntegrationTest {
                 .category(createdNewProd.getCategory().getSlug())
                 .status("draft")
                 .build();
-        CatalogDtos.ProductResponseDto hiddenProd = catalogService.updateAdminProduct(createdNewProd.getId(), toggleHideReq);
+        CatalogDtos.ProductResponseDto hiddenProd = adminManagementService.updateAdminProduct(createdNewProd.getId(), toggleHideReq);
         assertFalse(hiddenProd.isActive());
         assertEquals("Vải Tuytsi cao cấp", hiddenProd.getMaterial());
         assertEquals("Giặt tay nhẹ nhàng", hiddenProd.getCareInstructions());

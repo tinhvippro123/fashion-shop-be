@@ -1139,4 +1139,108 @@ class OopDomainAndPatternTest {
                 assertThrows(BusinessException.class,
                         () -> DiscountType.FIXED_AMOUNT.validateTerms(new BigDecimal("500"), null)).getErrorCode());
     }
+
+    @Test
+    void servicesAndControllersMustRespectUserAggregateSrpDipAndTypedRequestBodies() {
+        // 1. User Aggregate Root: No application service may bypass User by injecting UserAddressRepository directly
+        List<Class<?>> userFacingServices = List.of(
+                com.fashionshop.be.service.AuthService.class,
+                com.fashionshop.be.service.AccountService.class,
+                com.fashionshop.be.service.AdminCustomerService.class
+        );
+        for (Class<?> svcClass : userFacingServices) {
+            boolean usesAddressRepoDirectly = Arrays.stream(svcClass.getDeclaredFields())
+                    .anyMatch(f -> f.getType().getSimpleName().equals("UserAddressRepository"));
+            assertFalse(usesAddressRepoDirectly,
+                    svcClass.getSimpleName() + " must manage/read addresses via User Aggregate Root, not UserAddressRepository");
+        }
+
+        // 2. SRP & Bounded Context Cohesion: Storefront CatalogService must not depend on AdminProductService,
+        // and AdminController must coordinate via AdminManagementService rather than Storefront CatalogService
+        boolean catalogServiceDependsOnAdminProduct = Arrays.stream(com.fashionshop.be.service.CatalogService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.AdminProductService.class);
+        assertFalse(catalogServiceDependsOnAdminProduct,
+                "Storefront CatalogService must not depend on AdminProductService");
+
+        boolean adminControllerDependsOnStorefrontCatalog = Arrays.stream(com.fashionshop.be.controller.AdminController.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.CatalogService.class);
+        assertFalse(adminControllerDependsOnStorefrontCatalog,
+                "AdminController must use AdminManagementService Facade instead of Storefront CatalogService");
+
+        // 3. AuthService SRP & DIP: must delegate in-memory OTP state and Google token decoding to dedicated abstractions
+        boolean authServiceHasRawMapsOrObjectMapper = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredFields())
+                .anyMatch(f -> java.util.Map.class.isAssignableFrom(f.getType())
+                        || f.getType().getSimpleName().equals("ObjectMapper"));
+        assertFalse(authServiceHasRawMapsOrObjectMapper,
+                "AuthService must delegate OTP storage and Google token parsing to dedicated DIP collaborators");
+
+        boolean authServiceDependsOnOtpAndGoogleAbstractions = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.security.OtpService.class)
+                && Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.security.GoogleTokenVerifier.class);
+        assertTrue(authServiceDependsOnOtpAndGoogleAbstractions,
+                "AuthService must depend on OtpService and GoogleTokenVerifier interfaces (DIP)");
+
+        // Verify InMemoryOtpService cooldown, purpose isolation, invalid code, and single-use consumption
+        com.fashionshop.be.security.OtpService otpService = new com.fashionshop.be.security.InMemoryOtpService();
+        String regCode = otpService.issueOtp(com.fashionshop.be.security.OtpPurpose.REGISTER, "  Test@Luxe.vn ");
+        assertEquals(6, regCode.length());
+        assertEquals(ErrorCode.OTP_COOLDOWN,
+                assertThrows(BusinessException.class,
+                        () -> otpService.issueOtp(com.fashionshop.be.security.OtpPurpose.REGISTER, "test@luxe.vn")).getErrorCode());
+        // Different OtpPurpose must remain isolated from REGISTER cooldown/code
+        String forgotCode = otpService.issueOtp(com.fashionshop.be.security.OtpPurpose.FORGOT_PASSWORD, "test@luxe.vn");
+        assertNotNull(forgotCode);
+        assertEquals(ErrorCode.OTP_INVALID,
+                assertThrows(BusinessException.class,
+                        () -> otpService.verifyAndConsumeOtp(com.fashionshop.be.security.OtpPurpose.REGISTER, "test@luxe.vn", "000000")
+                ).getErrorCode());
+        otpService.verifyAndConsumeOtp(com.fashionshop.be.security.OtpPurpose.REGISTER, "test@luxe.vn", regCode);
+        assertEquals(ErrorCode.OTP_EXPIRED,
+                assertThrows(BusinessException.class,
+                        () -> otpService.verifyAndConsumeOtp(com.fashionshop.be.security.OtpPurpose.REGISTER, "test@luxe.vn", regCode)
+                ).getErrorCode());
+
+        // Verify GoogleJwtPayloadVerifier adapter decodes valid JWT payload and rejects malformed/missing-email tokens
+        com.fashionshop.be.security.GoogleTokenVerifier verifier = new com.fashionshop.be.security.GoogleJwtPayloadVerifier();
+        String validPayload = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"email\":\"GoogleUser@Luxe.vn\",\"name\":\"  Lê Minh  \",\"picture\":\"https://img.luxe.vn/a.png\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        com.fashionshop.be.security.GoogleUserProfile profile = verifier.verifyAndExtractProfile("hdr." + validPayload + ".sig");
+        assertEquals("googleuser@luxe.vn", profile.email());
+        assertEquals("Lê Minh", profile.fullName());
+        assertEquals("https://img.luxe.vn/a.png", profile.avatarUrl());
+        assertThrows(com.fashionshop.be.exception.UnauthorizedException.class, () -> verifier.verifyAndExtractProfile("invalid-token"));
+        String missingEmailPayload = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"name\":\"No Email\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(ErrorCode.GOOGLE_EMAIL_NOT_FOUND,
+                assertThrows(com.fashionshop.be.exception.UnauthorizedException.class,
+                        () -> verifier.verifyAndExtractProfile("hdr." + missingEmailPayload + ".sig")).getErrorCode());
+
+        // 4. Encapsulation at Controller Boundary: Zero @RequestBody Map<...> parameters across all REST controllers
+        List<Class<?>> allControllers = List.of(
+                com.fashionshop.be.controller.AccountController.class,
+                com.fashionshop.be.controller.AdminController.class,
+                com.fashionshop.be.controller.AuthController.class,
+                com.fashionshop.be.controller.BannerController.class,
+                com.fashionshop.be.controller.CartController.class,
+                com.fashionshop.be.controller.CatalogController.class,
+                com.fashionshop.be.controller.ContactController.class,
+                com.fashionshop.be.controller.HealthController.class,
+                com.fashionshop.be.controller.NotificationController.class,
+                com.fashionshop.be.controller.OrderController.class,
+                com.fashionshop.be.controller.PaymentController.class
+        );
+        for (Class<?> controllerClass : allControllers) {
+            for (java.lang.reflect.Method method : controllerClass.getDeclaredMethods()) {
+                for (java.lang.reflect.Parameter param : method.getParameters()) {
+                    if (param.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)) {
+                        assertFalse(java.util.Map.class.isAssignableFrom(param.getType()),
+                                controllerClass.getSimpleName() + "." + method.getName()
+                                        + " must use a typed Request DTO instead of raw @RequestBody Map");
+                    }
+                }
+            }
+        }
+    }
 }

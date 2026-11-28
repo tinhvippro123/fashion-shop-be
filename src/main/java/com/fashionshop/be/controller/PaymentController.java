@@ -1,9 +1,15 @@
 package com.fashionshop.be.controller;
 
+import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.PaymentService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
@@ -21,12 +27,13 @@ public class PaymentController {
     }
 
     @PostMapping("/direct-pay")
-    public ApiResponse<PaymentService.VnPayCallbackResult> handleDirectPay(@RequestBody Map<String, String> body) {
-        String orderCode = body == null ? null : body.get("orderCode");
-        String bankCode = (body == null || body.get("bankCode") == null) ? "NCB" : body.get("bankCode");
-        String phone = body == null ? null : body.get("phone");
+    public ApiResponse<PaymentService.VnPayCallbackResult> handleDirectPay(
+            @RequestBody(required = false) OrderDtos.DirectPayRequest body
+    ) {
+        String orderCode = body == null ? null : body.getOrderCode();
+        String bankCode = (body == null || body.getBankCode() == null) ? "NCB" : body.getBankCode();
+        String phone = body == null ? null : body.getPhone();
         PaymentService.VnPayCallbackResult result = paymentService.markDirectPaymentSuccess(orderCode, bankCode, phone);
         return ApiResponse.ok("Thanh toán thành công trực tiếp", result);
     }
 }
-

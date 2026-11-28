@@ -10,17 +10,123 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Thin Facade Service:
- * Preserves backwards compatibility while delegating Voucher, Customer, and Review operations
- * to dedicated Single-Responsibility services.
+ * Admin Portal Facade (GoF Facade Pattern & SRP):
+ * Provides a unified administrative boundary for AdminController while delegating Category,
+ * Attribute, Product, Voucher, Customer, and Review responsibilities to dedicated domain services.
  */
 @Service
 @RequiredArgsConstructor
 public class AdminManagementService {
 
+    private final CategoryService categoryService;
+    private final AttributeService attributeService;
+    private final AdminProductService adminProductService;
     private final AdminVoucherService adminVoucherService;
     private final AdminCustomerService adminCustomerService;
     private final ReviewService reviewService;
+
+    // ================== CATEGORIES & OPTIONS ==================
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.CategoryDto> getAllCategoriesFlat() {
+        return categoryService.getAllCategoriesFlat();
+    }
+
+    @Transactional
+    public CatalogDtos.CategoryDto createCategory(CatalogDtos.CategoryUpsertRequest request) {
+        return categoryService.createCategory(request);
+    }
+
+    @Transactional
+    public CatalogDtos.CategoryDto updateCategory(Long id, CatalogDtos.CategoryUpsertRequest request) {
+        return categoryService.updateCategory(id, request);
+    }
+
+    @Transactional
+    public void deleteCategory(Long id) {
+        categoryService.deleteCategory(id);
+    }
+
+    @Transactional(readOnly = true)
+    public CatalogDtos.OptionSuggestionsDto getOptionSuggestions() {
+        return attributeService.getOptionSuggestions();
+    }
+
+    // ================== COLORS & SIZES ==================
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.ColorDto> getAllColors() {
+        return attributeService.getAllColors();
+    }
+
+    @Transactional
+    public CatalogDtos.ColorDto createColor(CatalogDtos.ColorDto dto) {
+        return attributeService.createColor(dto);
+    }
+
+    @Transactional
+    public CatalogDtos.ColorDto updateColor(Long id, CatalogDtos.ColorDto dto) {
+        return attributeService.updateColor(id, dto);
+    }
+
+    @Transactional
+    public void deleteColor(Long id) {
+        attributeService.deleteColor(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.SizeDto> getAllSizes() {
+        return attributeService.getAllSizes();
+    }
+
+    @Transactional
+    public CatalogDtos.SizeDto createSize(CatalogDtos.SizeDto dto) {
+        return attributeService.createSize(dto);
+    }
+
+    @Transactional
+    public CatalogDtos.SizeDto updateSize(Long id, CatalogDtos.SizeDto dto) {
+        return attributeService.updateSize(id, dto);
+    }
+
+    @Transactional
+    public void deleteSize(Long id) {
+        attributeService.deleteSize(id);
+    }
+
+    // ================== PRODUCTS & VARIANTS ==================
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.ProductResponseDto> getAllAdminProducts() {
+        return adminProductService.getAllAdminProducts();
+    }
+
+    @Transactional(readOnly = true)
+    public CatalogDtos.ProductResponseDto getProductById(Long id) {
+        return adminProductService.getProductById(id);
+    }
+
+    @Transactional
+    public CatalogDtos.ProductResponseDto createAdminProduct(CatalogDtos.AdminProductUpsertRequest request) {
+        return adminProductService.createAdminProduct(request);
+    }
+
+    @Transactional
+    public CatalogDtos.ProductResponseDto updateAdminProduct(Long id, CatalogDtos.AdminProductUpsertRequest request) {
+        return adminProductService.updateAdminProduct(id, request);
+    }
+
+    @Transactional
+    public void deleteAdminProduct(Long id) {
+        adminProductService.deleteAdminProduct(id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
+        return adminProductService.getAllVariantsForImport();
+    }
+
+    // ================== VOUCHERS ==================
 
     @Transactional(readOnly = true)
     public List<OrderDtos.VoucherDto> getAllVouchers() {
@@ -42,6 +148,8 @@ public class AdminManagementService {
         return adminVoucherService.changeVoucherAction(id, action);
     }
 
+    // ================== CUSTOMERS ==================
+
     @Transactional(readOnly = true)
     public List<AdminDtos.CustomerDto> getAllCustomers() {
         return adminCustomerService.getAllCustomers();
@@ -56,6 +164,8 @@ public class AdminManagementService {
     public AdminDtos.CustomerDto toggleCustomerStatus(Long id, String status) {
         return adminCustomerService.toggleCustomerStatus(id, status);
     }
+
+    // ================== REVIEWS ==================
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ReviewDto> getAllReviews() {

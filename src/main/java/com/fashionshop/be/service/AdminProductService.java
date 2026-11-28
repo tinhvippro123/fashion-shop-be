@@ -10,7 +10,6 @@ import com.fashionshop.be.domain.entity.Size;
 import com.fashionshop.be.domain.entity.StockImport;
 import com.fashionshop.be.domain.entity.StockImportItem;
 import com.fashionshop.be.domain.entity.User;
-import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
@@ -18,7 +17,6 @@ import com.fashionshop.be.repository.CartItemRepository;
 import com.fashionshop.be.repository.OrderItemRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
-import com.fashionshop.be.repository.ReviewRepository;
 import com.fashionshop.be.repository.StockImportItemRepository;
 import com.fashionshop.be.repository.StockImportRepository;
 import com.fashionshop.be.security.SecurityUtils;
@@ -35,7 +33,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Single Responsibility Service:
@@ -47,13 +44,13 @@ public class AdminProductService {
 
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
-    private final ReviewRepository reviewRepository;
     private final OrderItemRepository orderItemRepository;
     private final StockImportRepository stockImportRepository;
     private final StockImportItemRepository stockImportItemRepository;
     private final CartItemRepository cartItemRepository;
     private final CategoryService categoryService;
     private final AttributeService attributeService;
+    private final ProductStatsService productStatsService;
     private final CatalogMapper catalogMapper;
     private final SecurityUtils securityUtils;
 
@@ -62,8 +59,8 @@ public class AdminProductService {
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ProductResponseDto> getAllAdminProducts() {
-        Map<Long, double[]> reviewStats = loadReviewStats();
-        Map<Long, Integer> soldMap = loadSoldMap();
+        Map<Long, double[]> reviewStats = productStatsService.loadReviewStats();
+        Map<Long, Integer> soldMap = productStatsService.loadSoldMap();
         return productRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
                 .map(p -> {
@@ -73,6 +70,13 @@ public class AdminProductService {
                     return catalogMapper.toProductDto(p, true, rating, count, soldMap.getOrDefault(p.getId(), 0));
                 })
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CatalogDtos.ProductResponseDto getProductById(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
+        return productStatsService.mapSingleProductWithStats(product, true);
     }
 
     @Transactional(readOnly = true)
@@ -188,15 +192,7 @@ public class AdminProductService {
     }
 
     public CatalogDtos.ProductResponseDto mapSingleProductWithStats(Product p, boolean includeAdminPayload) {
-        if (p == null || p.getId() == null) {
-            return catalogMapper.toProductDto(p, includeAdminPayload);
-        }
-        Double avg = reviewRepository.findAverageRatingByProductId(p.getId());
-        double avgRating = avg == null ? 5.0 : Math.round(avg * 10.0) / 10.0;
-        int reviewCount = (int) reviewRepository.countByProductIdAndIsVisibleTrue(p.getId());
-        Integer sold = orderItemRepository.findTotalSoldByProductId(p.getId(), OrderStatus.CANCELLED);
-        int soldCount = sold != null ? sold : 0;
-        return catalogMapper.toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
+        return productStatsService.mapSingleProductWithStats(p, includeAdminPayload);
     }
 
     @Transactional
@@ -585,29 +581,5 @@ public class AdminProductService {
             }
         }
         return false;
-    }
-
-    Map<Long, double[]> loadReviewStats() {
-        return reviewRepository.findReviewStatsGrouped().stream()
-                .filter(row -> row != null && row.length >= 3 && row[0] != null)
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> {
-                            int count = row[1] != null ? ((Number) row[1]).intValue() : 0;
-                            double avg = row[2] != null ? Math.round(((Number) row[2]).doubleValue() * 10.0) / 10.0 : 5.0;
-                            return new double[]{avg, count};
-                        },
-                        (existing, replacement) -> existing
-                ));
-    }
-
-    Map<Long, Integer> loadSoldMap() {
-        return orderItemRepository.findTotalSoldByProductGrouped(OrderStatus.CANCELLED).stream()
-                .filter(row -> row != null && row.length >= 2 && row[0] != null && row[1] != null)
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> ((Number) row[1]).intValue(),
-                        (existing, replacement) -> existing
-                ));
     }
 }

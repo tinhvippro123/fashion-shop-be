@@ -24,9 +24,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Storefront Catalog Query & Facade Service:
- * Focuses on public product search/filtering while delegating Category, Attribute, Admin Product,
- * Review, and Voucher responsibilities to dedicated Single-Responsibility services.
+ * Storefront Catalog Query & Facade Service (SRP & High Cohesion):
+ * Focuses exclusively on public Storefront product discovery, filtering, and customer-facing catalog queries,
+ * completely decoupled from Admin product mutation services.
  */
 @Service
 @RequiredArgsConstructor
@@ -35,7 +35,7 @@ public class CatalogService {
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final AttributeService attributeService;
-    private final AdminProductService adminProductService;
+    private final ProductStatsService productStatsService;
     private final CatalogMapper catalogMapper;
     private final ReviewService reviewService;
     private final VoucherQueryService voucherQueryService;
@@ -80,8 +80,8 @@ public class CatalogService {
         boolean filterNamSale = "sale-nam".equalsIgnoreCase(categorySlug);
         boolean filterSaleAll = "sale".equalsIgnoreCase(categorySlug) || "san-pham-giam-gia".equalsIgnoreCase(categorySlug);
 
-        Map<Long, double[]> reviewStats = adminProductService.loadReviewStats();
-        Map<Long, Integer> soldMap = adminProductService.loadSoldMap();
+        Map<Long, double[]> reviewStats = productStatsService.loadReviewStats();
+        Map<Long, Integer> soldMap = productStatsService.loadSoldMap();
 
         List<CatalogDtos.ProductResponseDto> filtered = activeProducts.stream()
                 .filter(p -> {
@@ -222,14 +222,14 @@ public class CatalogService {
         }
 
         Product product = productOpt.orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return adminProductService.mapSingleProductWithStats(product, true);
+        return productStatsService.mapSingleProductWithStats(product, true);
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.ProductResponseDto getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return adminProductService.mapSingleProductWithStats(product, true);
+        return productStatsService.mapSingleProductWithStats(product, true);
     }
 
     @Transactional(readOnly = true)
@@ -237,7 +237,7 @@ public class CatalogService {
         return getProductBySlug(idOrSlug);
     }
 
-    // --- Delegated Category operations ---
+    // --- Storefront Category & Attribute Read Operations ---
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.CategoryDto> getCategoryTree() {
@@ -245,45 +245,8 @@ public class CatalogService {
     }
 
     @Transactional(readOnly = true)
-    public List<CatalogDtos.CategoryDto> getAllCategoriesFlat() {
-        return categoryService.getAllCategoriesFlat();
-    }
-
-    @Transactional
-    public CatalogDtos.CategoryDto createCategory(CatalogDtos.CategoryUpsertRequest request) {
-        return categoryService.createCategory(request);
-    }
-
-    @Transactional
-    public CatalogDtos.CategoryDto updateCategory(Long id, CatalogDtos.CategoryUpsertRequest request) {
-        return categoryService.updateCategory(id, request);
-    }
-
-    @Transactional
-    public void deleteCategory(Long id) {
-        categoryService.deleteCategory(id);
-    }
-
-    // --- Delegated Attribute operations ---
-
-    @Transactional(readOnly = true)
     public List<CatalogDtos.ColorDto> getAllColors() {
         return attributeService.getAllColors();
-    }
-
-    @Transactional
-    public CatalogDtos.ColorDto createColor(CatalogDtos.ColorDto dto) {
-        return attributeService.createColor(dto);
-    }
-
-    @Transactional
-    public CatalogDtos.ColorDto updateColor(Long id, CatalogDtos.ColorDto dto) {
-        return attributeService.updateColor(id, dto);
-    }
-
-    @Transactional
-    public void deleteColor(Long id) {
-        attributeService.deleteColor(id);
     }
 
     @Transactional(readOnly = true)
@@ -291,54 +254,7 @@ public class CatalogService {
         return attributeService.getAllSizes();
     }
 
-    @Transactional
-    public CatalogDtos.SizeDto createSize(CatalogDtos.SizeDto dto) {
-        return attributeService.createSize(dto);
-    }
-
-    @Transactional
-    public CatalogDtos.SizeDto updateSize(Long id, CatalogDtos.SizeDto dto) {
-        return attributeService.updateSize(id, dto);
-    }
-
-    @Transactional
-    public void deleteSize(Long id) {
-        attributeService.deleteSize(id);
-    }
-
-    @Transactional(readOnly = true)
-    public CatalogDtos.OptionSuggestionsDto getOptionSuggestions() {
-        return attributeService.getOptionSuggestions();
-    }
-
-    // --- Delegated Admin Product operations ---
-
-    @Transactional(readOnly = true)
-    public List<CatalogDtos.ProductResponseDto> getAllAdminProducts() {
-        return adminProductService.getAllAdminProducts();
-    }
-
-    @Transactional(readOnly = true)
-    public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
-        return adminProductService.getAllVariantsForImport();
-    }
-
-    @Transactional
-    public CatalogDtos.ProductResponseDto createAdminProduct(CatalogDtos.AdminProductUpsertRequest request) {
-        return adminProductService.createAdminProduct(request);
-    }
-
-    @Transactional
-    public CatalogDtos.ProductResponseDto updateAdminProduct(Long id, CatalogDtos.AdminProductUpsertRequest request) {
-        return adminProductService.updateAdminProduct(id, request);
-    }
-
-    @Transactional
-    public void deleteAdminProduct(Long id) {
-        adminProductService.deleteAdminProduct(id);
-    }
-
-    // --- Delegated Review, Voucher & Mapper operations ---
+    // --- Storefront Review, Voucher & Mapper Operations ---
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ReviewDto> getProductReviews(Long productId) {
@@ -366,7 +282,7 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload) {
-        return adminProductService.mapSingleProductWithStats(p, includeAdminPayload);
+        return productStatsService.mapSingleProductWithStats(p, includeAdminPayload);
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload, double avgRating, int reviewCount, int soldCount) {

@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -58,18 +57,18 @@ public class OrderController {
     @PutMapping("/{idOrCode}/cancel")
     public ApiResponse<OrderDtos.OrderResponseDto> cancelMyOrder(
             @PathVariable String idOrCode,
-            @RequestBody(required = false) Map<String, String> body
+            @Valid @RequestBody(required = false) OrderDtos.CancelOrderRequest body
     ) {
-        String reason = body == null ? null : body.get("reason");
+        String reason = body == null ? null : body.getReason();
         return ApiResponse.ok("Đã hủy đơn hàng thành công", orderService.cancelMyOrder(idOrCode, reason));
     }
 
     @PutMapping("/{idOrCode}/cancel-unpaid")
     public ApiResponse<OrderDtos.OrderResponseDto> cancelUnpaidOrder(
             @PathVariable String idOrCode,
-            @RequestBody(required = false) Map<String, String> body
+            @Valid @RequestBody(required = false) OrderDtos.CancelOrderRequest body
     ) {
-        String reason = body == null ? null : body.get("reason");
+        String reason = body == null ? null : body.getReason();
         return ApiResponse.ok("Đã hủy đơn hàng chưa thanh toán thành công", orderService.cancelUnpaidOrder(idOrCode, reason));
     }
 }

@@ -146,6 +146,13 @@ public class AdminDtos {
     }
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateCustomerStatusRequest {
+        private String status;
+    }
+
+    @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor

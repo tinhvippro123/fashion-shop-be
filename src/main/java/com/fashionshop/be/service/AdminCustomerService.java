@@ -10,7 +10,6 @@ import com.fashionshop.be.dto.AdminDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.OrderRepository;
-import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,14 +20,14 @@ import java.util.List;
 
 /**
  * Single Responsibility Service:
- * Manages Admin Customer directory, spending history, tier resolution, and account status moderation.
+ * Manages Admin Customer directory, spending history, tier resolution, and account status moderation
+ * while reading addresses exclusively through the User Aggregate Root.
  */
 @Service
 @RequiredArgsConstructor
 public class AdminCustomerService {
 
     private final UserRepository userRepository;
-    private final UserAddressRepository userAddressRepository;
     private final OrderRepository orderRepository;
 
     @Transactional(readOnly = true)
@@ -68,7 +67,7 @@ public class AdminCustomerService {
         String tier = CustomerTier.fromTotalSpent(totalSpent).getDisplayName();
 
         List<AdminDtos.CustomerAddressItemDto> addrs = includeDetails
-                ? userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId()).stream()
+                ? user.getAddressesSorted().stream()
                 .map(a -> AdminDtos.CustomerAddressItemDto.builder()
                         .id(a.getId())
                         .recipientName(a.getRecipientName())

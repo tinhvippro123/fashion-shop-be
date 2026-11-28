@@ -6,7 +6,6 @@ import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.AdminManagementService;
 import com.fashionshop.be.service.AnalyticsService;
-import com.fashionshop.be.service.CatalogService;
 import com.fashionshop.be.service.OrderService;
 import com.fashionshop.be.service.StockImportService;
 import jakarta.validation.Valid;
@@ -21,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -29,7 +27,6 @@ import java.util.Map;
 public class AdminController {
 
     private final AnalyticsService analyticsService;
-    private final CatalogService catalogService;
     private final StockImportService stockImportService;
     private final OrderService orderService;
     private final AdminManagementService adminManagementService;
@@ -45,14 +42,14 @@ public class AdminController {
 
     @GetMapping("/categories")
     public ApiResponse<List<CatalogDtos.CategoryDto>> getCategories() {
-        return ApiResponse.ok(catalogService.getAllCategoriesFlat());
+        return ApiResponse.ok(adminManagementService.getAllCategoriesFlat());
     }
 
     @PostMapping("/categories")
     public ApiResponse<CatalogDtos.CategoryDto> createCategory(
             @Valid @RequestBody CatalogDtos.CategoryUpsertRequest request
     ) {
-        return ApiResponse.ok("Tạo danh mục thành công", catalogService.createCategory(request));
+        return ApiResponse.ok("Tạo danh mục thành công", adminManagementService.createCategory(request));
     }
 
     @PutMapping("/categories/{id}")
@@ -60,61 +57,61 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody CatalogDtos.CategoryUpsertRequest request
     ) {
-        return ApiResponse.ok("Cập nhật danh mục thành công", catalogService.updateCategory(id, request));
+        return ApiResponse.ok("Cập nhật danh mục thành công", adminManagementService.updateCategory(id, request));
     }
 
     @DeleteMapping("/categories/{id}")
     public ApiResponse<Void> deleteCategory(@PathVariable Long id) {
-        catalogService.deleteCategory(id);
+        adminManagementService.deleteCategory(id);
         return ApiResponse.ok("Đã xóa danh mục", null);
     }
 
     @GetMapping("/options/suggestions")
     public ApiResponse<CatalogDtos.OptionSuggestionsDto> getOptionSuggestions() {
-        return ApiResponse.ok(catalogService.getOptionSuggestions());
+        return ApiResponse.ok(adminManagementService.getOptionSuggestions());
     }
 
     // ================== COLORS & SIZES ==================
 
     @GetMapping("/colors")
     public ApiResponse<List<CatalogDtos.ColorDto>> getColors() {
-        return ApiResponse.ok(catalogService.getAllColors());
+        return ApiResponse.ok(adminManagementService.getAllColors());
     }
 
     @PostMapping("/colors")
     public ApiResponse<CatalogDtos.ColorDto> createColor(@Valid @RequestBody CatalogDtos.ColorDto dto) {
-        return ApiResponse.ok("Đã thêm màu sắc thành công", catalogService.createColor(dto));
+        return ApiResponse.ok("Đã thêm màu sắc thành công", adminManagementService.createColor(dto));
     }
 
     @PutMapping("/colors/{id}")
     public ApiResponse<CatalogDtos.ColorDto> updateColor(@PathVariable Long id, @Valid @RequestBody CatalogDtos.ColorDto dto) {
-        return ApiResponse.ok("Đã cập nhật màu sắc", catalogService.updateColor(id, dto));
+        return ApiResponse.ok("Đã cập nhật màu sắc", adminManagementService.updateColor(id, dto));
     }
 
     @DeleteMapping("/colors/{id}")
     public ApiResponse<Void> deleteColor(@PathVariable Long id) {
-        catalogService.deleteColor(id);
+        adminManagementService.deleteColor(id);
         return ApiResponse.ok("Đã xóa màu sắc", null);
     }
 
     @GetMapping("/sizes")
     public ApiResponse<List<CatalogDtos.SizeDto>> getSizes() {
-        return ApiResponse.ok(catalogService.getAllSizes());
+        return ApiResponse.ok(adminManagementService.getAllSizes());
     }
 
     @PostMapping("/sizes")
     public ApiResponse<CatalogDtos.SizeDto> createSize(@Valid @RequestBody CatalogDtos.SizeDto dto) {
-        return ApiResponse.ok("Đã thêm kích thước thành công", catalogService.createSize(dto));
+        return ApiResponse.ok("Đã thêm kích thước thành công", adminManagementService.createSize(dto));
     }
 
     @PutMapping("/sizes/{id}")
     public ApiResponse<CatalogDtos.SizeDto> updateSize(@PathVariable Long id, @Valid @RequestBody CatalogDtos.SizeDto dto) {
-        return ApiResponse.ok("Đã cập nhật kích thước", catalogService.updateSize(id, dto));
+        return ApiResponse.ok("Đã cập nhật kích thước", adminManagementService.updateSize(id, dto));
     }
 
     @DeleteMapping("/sizes/{id}")
     public ApiResponse<Void> deleteSize(@PathVariable Long id) {
-        catalogService.deleteSize(id);
+        adminManagementService.deleteSize(id);
         return ApiResponse.ok("Đã xóa kích thước", null);
     }
 
@@ -122,19 +119,19 @@ public class AdminController {
 
     @GetMapping("/products")
     public ApiResponse<List<CatalogDtos.ProductResponseDto>> getProducts() {
-        return ApiResponse.ok(catalogService.getAllAdminProducts());
+        return ApiResponse.ok(adminManagementService.getAllAdminProducts());
     }
 
     @GetMapping("/products/{id}")
     public ApiResponse<CatalogDtos.ProductResponseDto> getProductById(@PathVariable Long id) {
-        return ApiResponse.ok(catalogService.getProductById(id));
+        return ApiResponse.ok(adminManagementService.getProductById(id));
     }
 
     @PostMapping("/products")
     public ApiResponse<CatalogDtos.ProductResponseDto> createProduct(
             @Valid @RequestBody CatalogDtos.AdminProductUpsertRequest request
     ) {
-        return ApiResponse.ok("Đã lưu sản phẩm thành công", catalogService.createAdminProduct(request));
+        return ApiResponse.ok("Đã lưu sản phẩm thành công", adminManagementService.createAdminProduct(request));
     }
 
     @PutMapping("/products/{id}")
@@ -142,18 +139,18 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody CatalogDtos.AdminProductUpsertRequest request
     ) {
-        return ApiResponse.ok("Đã cập nhật sản phẩm thành công", catalogService.updateAdminProduct(id, request));
+        return ApiResponse.ok("Đã cập nhật sản phẩm thành công", adminManagementService.updateAdminProduct(id, request));
     }
 
     @DeleteMapping("/products/{id}")
     public ApiResponse<Void> deleteProduct(@PathVariable Long id) {
-        catalogService.deleteAdminProduct(id);
+        adminManagementService.deleteAdminProduct(id);
         return ApiResponse.ok("Đã ẩn sản phẩm", null);
     }
 
     @GetMapping("/variants")
     public ApiResponse<List<CatalogDtos.VariantDto>> getAllVariants() {
-        return ApiResponse.ok(catalogService.getAllVariantsForImport());
+        return ApiResponse.ok(adminManagementService.getAllVariantsForImport());
     }
 
     // ================== STOCK IMPORTS (NHẬP KHO) ==================
@@ -222,9 +219,9 @@ public class AdminController {
     @PutMapping("/vouchers/{id}/action")
     public ApiResponse<OrderDtos.VoucherDto> voucherAction(
             @PathVariable Long id,
-            @RequestBody Map<String, String> body
+            @RequestBody(required = false) OrderDtos.VoucherActionRequest body
     ) {
-        String action = body == null ? "" : body.getOrDefault("action", "");
+        String action = (body == null || body.getAction() == null) ? "" : body.getAction();
         return ApiResponse.ok("Đã cập nhật trạng thái mã giảm giá",
                 adminManagementService.changeVoucherAction(id, action));
     }
@@ -244,9 +241,9 @@ public class AdminController {
     @PutMapping("/customers/{id}/status")
     public ApiResponse<AdminDtos.CustomerDto> updateCustomerStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, String> body
+            @RequestBody(required = false) AdminDtos.UpdateCustomerStatusRequest body
     ) {
-        String status = body == null ? "ACTIVE" : body.getOrDefault("status", "ACTIVE");
+        String status = (body == null || body.getStatus() == null) ? "ACTIVE" : body.getStatus();
         return ApiResponse.ok("Cập nhật trạng thái khách hàng thành công",
                 adminManagementService.toggleCustomerStatus(id, status));
     }
@@ -277,4 +274,3 @@ public class AdminController {
         return ApiResponse.ok("Đã xóa đánh giá", null);
     }
 }
-

@@ -257,5 +257,29 @@ public class OrderDtos {
         @Size(max = 300, message = "Lý do không vượt quá 300 ký tự")
         private String reason;
     }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CancelOrderRequest {
+        @Size(max = 300, message = "Lý do hủy không vượt quá 300 ký tự")
+        private String reason;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DirectPayRequest {
+        private String orderCode;
+        private String bankCode;
+        private String phone;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VoucherActionRequest {
+        private String action;
+    }
 }
 
