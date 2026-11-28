@@ -13,6 +13,7 @@ import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.event.ProductVariantRemovedEvent;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.OrderItemRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
@@ -83,24 +84,7 @@ public class AdminProductService {
     public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
         return productVariantRepository.findAll().stream()
                 .filter(v -> v.getProductColor() != null && v.getProductColor().isActive())
-                .map(v -> {
-                    ProductColor pc = v.getProductColor();
-                    Product p = pc.getProduct();
-                    String img = pc.getImages().isEmpty() ? null : pc.getImages().get(0).getImageUrl();
-                    return CatalogDtos.VariantDto.builder()
-                            .id(v.getId())
-                            .sku(v.getSku())
-                            .price(v.getPrice())
-                            .costPrice(v.getCostPrice())
-                            .stock(v.getStock())
-                            .size(CatalogDtos.SizeDto.builder().id(v.getSize().getId()).name(v.getSize().getName()).sortOrder(v.getSize().getSortOrder()).build())
-                            .colorName(pc.getColor().getName())
-                            .hexCode(pc.getColor().getHexCode())
-                            .productId(p.getId())
-                            .productName(p.getName())
-                            .imageUrl(img)
-                            .build();
-                })
+                .map(v -> catalogMapper.toVariantDto(v, true))
                 .toList();
     }
 

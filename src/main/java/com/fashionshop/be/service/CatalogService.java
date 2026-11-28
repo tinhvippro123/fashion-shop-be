@@ -3,11 +3,11 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.Review;
-import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -193,10 +193,6 @@ public class CatalogService {
         }
     }
 
-    public static String buildProductSlug(Product p) {
-        return CatalogMapper.buildProductSlug(p);
-    }
-
     @Transactional(readOnly = true)
     public CatalogDtos.ProductResponseDto getProductBySlug(String slug) {
         if (slug == null || slug.isBlank() || slug.trim().matches("^\\d+$")) {
@@ -295,9 +291,5 @@ public class CatalogService {
 
     public CatalogDtos.ReviewDto toReviewDto(Review r) {
         return catalogMapper.toReviewDto(r);
-    }
-
-    public static OrderDtos.VoucherDto toVoucherDto(Voucher v) {
-        return CatalogMapper.toVoucherDto(v);
     }
 }

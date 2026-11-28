@@ -2,6 +2,7 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.enums.OrderStatus;
+import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
@@ -9,8 +10,6 @@ import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.pattern.payment.VnPaySignatureVerifier;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.security.SecurityUtils;
-import lombok.Builder;
-import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,22 +37,8 @@ public class PaymentService {
     private final ApplicationEventPublisher eventPublisher;
     private final SecurityUtils securityUtils;
 
-    @Data
-    @Builder
-    public static class VnPayCallbackResult {
-        private boolean success;
-        private String orderCode;
-        private Long orderId;
-        private BigDecimal amount;
-        private String bankCode;
-        private String transactionNo;
-        private String responseCode;
-        private String message;
-        private String payDate;
-    }
-
     @Transactional
-    public VnPayCallbackResult verifyVnPayCallback(Map<String, String> queryParams) {
+    public OrderDtos.VnPayCallbackResult verifyVnPayCallback(Map<String, String> queryParams) {
         vnPaySignatureVerifier.verifyCallbackSignature(queryParams);
 
         String orderCode = queryParams.get("vnp_TxnRef");
@@ -77,7 +62,7 @@ public class PaymentService {
             log.warn("VNPay payment failed or cancelled for order {}. ResponseCode={}", orderCode, responseCode);
         }
 
-        return VnPayCallbackResult.builder()
+        return OrderDtos.VnPayCallbackResult.builder()
                 .success(isSuccess)
                 .orderCode(orderCode)
                 .orderId(order.getId())
@@ -95,7 +80,7 @@ public class PaymentService {
      * Guarded by order ownership/phone verification and domain payment state checks.
      */
     @Transactional
-    public VnPayCallbackResult markDirectPaymentSuccess(String orderCode, String bankCode, String phone) {
+    public OrderDtos.VnPayCallbackResult markDirectPaymentSuccess(String orderCode, String bankCode, String phone) {
         if (orderCode == null || orderCode.isBlank()) {
             throw new BusinessException(ErrorCode.ORDER_CODE_EMPTY);
         }
@@ -111,7 +96,7 @@ public class PaymentService {
 
         log.info("Direct in-app payment successful for order {}. Amount={}", orderCode, saved.getTotalAmount());
 
-        return VnPayCallbackResult.builder()
+        return OrderDtos.VnPayCallbackResult.builder()
                 .success(true)
                 .orderCode(saved.getOrderCode())
                 .orderId(saved.getId())

@@ -470,9 +470,9 @@ class OopDomainAndPatternTest {
                 .email("nam@luxe.vn")
                 .passwordHash("hashed")
                 .fullName("Nguyễn Văn Nam")
-                .gender("nam")
+                .gender(com.fashionshop.be.domain.enums.Gender.fromString("nam"))
                 .build();
-        assertEquals("MALE", normalizedUser.getGender());
+        assertEquals(com.fashionshop.be.domain.enums.Gender.MALE, normalizedUser.getGender());
 
         // 4. VnPayPaymentStrategy must depend on an abstraction in pattern.payment (DIP), not concrete PaymentService
         boolean dependsOnConcreteService = Arrays.stream(VnPayPaymentStrategy.class.getDeclaredFields())
@@ -611,7 +611,7 @@ class OopDomainAndPatternTest {
         assertFalse(hasPublicBackdateMutator,
                 "BaseEntity must not expose public backdateCreatedAt mutator that weakens createdAt audit immutability");
 
-        boolean orderMapperDependsOnRepositories = Arrays.stream(com.fashionshop.be.service.OrderMapper.class.getDeclaredFields())
+        boolean orderMapperDependsOnRepositories = Arrays.stream(com.fashionshop.be.mapper.OrderMapper.class.getDeclaredFields())
                 .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
         assertFalse(orderMapperDependsOnRepositories,
                 "OrderMapper must be a pure transformation component without Repository dependencies");
@@ -694,7 +694,7 @@ class OopDomainAndPatternTest {
         pubProd.validateReadyForSale(); // Now valid for sale!
 
         // Pure OrderMapper works without database or mocks
-        com.fashionshop.be.service.OrderMapper pureMapper = new com.fashionshop.be.service.OrderMapper();
+        com.fashionshop.be.mapper.OrderMapper pureMapper = new com.fashionshop.be.mapper.OrderMapper();
         Order mappedOrder = Order.builder()
                 .orderCode("ORD-MAP-01")
                 .recipientName("Khách LUXE")
@@ -967,10 +967,10 @@ class OopDomainAndPatternTest {
 
         // 2. CatalogMapper, UserMapper & StockImportMapper must be pure transformation components (SRP) with zero Repository fields
         List<Class<?>> pureMappers = List.of(
-                com.fashionshop.be.service.CatalogMapper.class,
-                com.fashionshop.be.service.OrderMapper.class,
-                com.fashionshop.be.service.UserMapper.class,
-                com.fashionshop.be.service.StockImportMapper.class
+                com.fashionshop.be.mapper.CatalogMapper.class,
+                com.fashionshop.be.mapper.OrderMapper.class,
+                com.fashionshop.be.mapper.UserMapper.class,
+                com.fashionshop.be.mapper.StockImportMapper.class
         );
         for (Class<?> mapperClass : pureMappers) {
             boolean mapperHasRepositories = Arrays.stream(mapperClass.getDeclaredFields())
@@ -1406,7 +1406,7 @@ class OopDomainAndPatternTest {
         blackColor.addVariant(variantM);
         product.addProductColor(blackColor);
 
-        com.fashionshop.be.service.CatalogMapper catalogMapper = new com.fashionshop.be.service.CatalogMapper();
+        com.fashionshop.be.mapper.CatalogMapper catalogMapper = new com.fashionshop.be.mapper.CatalogMapper();
         var publicProductDto = catalogMapper.toProductDto(product, false);
         assertNull(publicProductDto.getProductColors().get(0).getVariants().get(0).getCostPrice(),
                 "Storefront VariantDto must hide internal ERP costPrice");
@@ -1438,7 +1438,7 @@ class OopDomainAndPatternTest {
                 .costPrice(new BigDecimal("950000"))
                 .build());
 
-        com.fashionshop.be.service.OrderMapper orderMapper = new com.fashionshop.be.service.OrderMapper();
+        com.fashionshop.be.mapper.OrderMapper orderMapper = new com.fashionshop.be.mapper.OrderMapper();
         var customerOrderDto = orderMapper.toOrderDto(order);
         assertNull(customerOrderDto.getItems().get(0).getCostPrice(),
                 "Customer/Guest OrderItemDto must hide internal ERP costPrice");
@@ -1631,5 +1631,92 @@ class OopDomainAndPatternTest {
         assertNotNull(txListener, "EmailService.onOrderStatusChanged must use @TransactionalEventListener");
         assertEquals(org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, txListener.phase(),
                 "EmailService must dispatch completion emails only AFTER_COMMIT");
+    }
+
+    @Test
+    void genderEnumDedicatedMapperPackageDtoSeparationAndCleanServicesMustHold() throws Exception {
+        // 1. Gender Domain Policy Enum & User field type safety
+        assertEquals(com.fashionshop.be.domain.enums.Gender.FEMALE, com.fashionshop.be.domain.enums.Gender.fromString(null));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.FEMALE, com.fashionshop.be.domain.enums.Gender.fromString("   "));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.MALE, com.fashionshop.be.domain.enums.Gender.fromString("  nam "));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.MALE, com.fashionshop.be.domain.enums.Gender.fromString("male"));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.OTHER, com.fashionshop.be.domain.enums.Gender.fromString("Khác"));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.OTHER, com.fashionshop.be.domain.enums.Gender.fromString("khac"));
+        assertEquals(com.fashionshop.be.domain.enums.Gender.OTHER, com.fashionshop.be.domain.enums.Gender.fromString("OTHER"));
+        assertEquals("Nữ", com.fashionshop.be.domain.enums.Gender.FEMALE.getDisplayName());
+        assertEquals("Nam", com.fashionshop.be.domain.enums.Gender.MALE.getDisplayName());
+        assertEquals("Khác", com.fashionshop.be.domain.enums.Gender.OTHER.getDisplayName());
+
+        assertEquals(com.fashionshop.be.domain.enums.Gender.class, User.class.getDeclaredField("gender").getType(),
+                "User.gender must use type-safe Gender enum instead of raw String");
+
+        User typedUser = User.builder()
+                .email("gender-enum@luxe.vn")
+                .passwordHash("hashed")
+                .fullName("Trần Bảo Nam")
+                .gender(com.fashionshop.be.domain.enums.Gender.MALE)
+                .build();
+        assertEquals(com.fashionshop.be.domain.enums.Gender.MALE, typedUser.getGender());
+        typedUser.updateProfile("Trần Bảo Nam", "0901234567", null, null, null);
+        assertEquals(com.fashionshop.be.domain.enums.Gender.MALE, typedUser.getGender(),
+                "Null gender on partial updateProfile must preserve existing gender");
+        typedUser.updateProfile("Trần Bảo Nam", "0901234567", com.fashionshop.be.domain.enums.Gender.OTHER, null, null);
+        assertEquals(com.fashionshop.be.domain.enums.Gender.OTHER, typedUser.getGender());
+
+        // 2. Dedicated mapper package (Package Cohesion) & reusable CatalogMapper.toVariantDto(...)
+        for (String legacyServiceMapper : List.of(
+                "com.fashionshop.be.service.CatalogMapper",
+                "com.fashionshop.be.service.OrderMapper",
+                "com.fashionshop.be.service.UserMapper",
+                "com.fashionshop.be.service.StockImportMapper"
+        )) {
+            assertThrows(ClassNotFoundException.class, () -> Class.forName(legacyServiceMapper),
+                    legacyServiceMapper + " must be moved out of service into dedicated com.fashionshop.be.mapper package");
+        }
+
+        Category cat = Category.builder().name("Nam").slug("nam").isActive(true).build();
+        Product prod = Product.builder()
+                .category(cat)
+                .name("Áo Polo Nam")
+                .slug("ao-polo-nam")
+                .basePrice(new BigDecimal("650000"))
+                .isActive(true)
+                .build();
+        ProductColor navy = ProductColor.builder()
+                .color(Color.builder().name("Xanh Navy").hexCode("#1B365D").build())
+                .isActive(true)
+                .build();
+        navy.addImage(ProductImage.builder().imageUrl("/img/polo-navy.jpg").displayOrder(0).build());
+        ProductVariant variantL = ProductVariant.builder()
+                .size(Size.builder().name("L").sortOrder(3).build())
+                .sku("POLO-NAVY-L")
+                .price(new BigDecimal("650000"))
+                .costPrice(new BigDecimal("350000"))
+                .stock(4)
+                .build();
+        navy.addVariant(variantL);
+        prod.addProductColor(navy);
+
+        com.fashionshop.be.mapper.CatalogMapper dedicatedCatalogMapper = new com.fashionshop.be.mapper.CatalogMapper();
+        var publicVariantDto = dedicatedCatalogMapper.toVariantDto(variantL, false);
+        assertNull(publicVariantDto.getCostPrice(), "Storefront toVariantDto must hide internal costPrice");
+        var adminVariantDto = dedicatedCatalogMapper.toVariantDto(variantL, true);
+        assertEquals(0, new BigDecimal("350000").compareTo(adminVariantDto.getCostPrice()));
+        assertEquals("/img/polo-navy.jpg", adminVariantDto.getImageUrl());
+        assertEquals("Áo Polo Nam", adminVariantDto.getProductName());
+
+        // 3. DTO separation: PaymentService must not declare inner @Data DTO classes (VnPayCallbackResult belongs in OrderDtos)
+        assertEquals(0, com.fashionshop.be.service.PaymentService.class.getDeclaredClasses().length,
+                "PaymentService must not embed inner DTO classes; VnPayCallbackResult belongs in dto package");
+        assertNotNull(com.fashionshop.be.dto.OrderDtos.VnPayCallbackResult.builder().success(true).orderCode("ORD-1").build());
+
+        // 4. Clean Application Services: AuthService & CatalogService must not expose leftover static pass-through methods
+        boolean authHasPublicStaticMethods = Arrays.stream(com.fashionshop.be.service.AuthService.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers()));
+        assertFalse(authHasPublicStaticMethods, "AuthService must not expose leftover static helper methods");
+
+        boolean catalogHasPublicStaticMethods = Arrays.stream(com.fashionshop.be.service.CatalogService.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers()));
+        assertFalse(catalogHasPublicStaticMethods, "CatalogService must not expose leftover static helper methods");
     }
 }

@@ -1,11 +1,14 @@
-package com.fashionshop.be.service;
+package com.fashionshop.be.mapper;
 
 import com.fashionshop.be.domain.entity.Category;
 import com.fashionshop.be.domain.entity.Product;
+import com.fashionshop.be.domain.entity.ProductColor;
+import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Review;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
+import com.fashionshop.be.service.SlugUtils;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -20,7 +23,7 @@ import java.util.Set;
 
 /**
  * Pure Single Responsibility Mapper:
- * Converts Catalog, Review, and Voucher domain entities into API response DTOs with zero Repository dependencies.
+ * Converts Catalog, Variant, Review, and Voucher domain entities into API response DTOs with zero Repository dependencies.
  */
 @Component
 public class CatalogMapper {
@@ -33,6 +36,34 @@ public class CatalogMapper {
             return baseSlug + "-ms-" + cleanSku;
         }
         return baseSlug;
+    }
+
+    public CatalogDtos.VariantDto toVariantDto(ProductVariant v, boolean includeAdminPayload) {
+        ProductColor pc = v.getProductColor();
+        String primaryImg = (pc == null || pc.getImages().isEmpty()) ? null : pc.getImages().get(0).getImageUrl();
+        return toVariantDto(v, includeAdminPayload, primaryImg);
+    }
+
+    public CatalogDtos.VariantDto toVariantDto(ProductVariant v, boolean includeAdminPayload, String primaryImageUrl) {
+        ProductColor pc = v.getProductColor();
+        Product p = pc == null ? null : pc.getProduct();
+        return CatalogDtos.VariantDto.builder()
+                .id(v.getId())
+                .sku(v.getSku())
+                .price(v.getPrice())
+                .costPrice(includeAdminPayload ? v.getCostPrice() : null)
+                .stock(v.getStock())
+                .size(v.getSize() == null ? null : CatalogDtos.SizeDto.builder()
+                        .id(v.getSize().getId())
+                        .name(v.getSize().getName())
+                        .sortOrder(v.getSize().getSortOrder())
+                        .build())
+                .colorName(pc == null || pc.getColor() == null ? null : pc.getColor().getName())
+                .hexCode(pc == null || pc.getColor() == null ? null : pc.getColor().getHexCode())
+                .productId(p == null ? null : p.getId())
+                .productName(p == null ? null : p.getName())
+                .imageUrl(primaryImageUrl)
+                .build();
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload) {
@@ -96,23 +127,7 @@ public class CatalogMapper {
                                         .build());
                             }
                         }
-                        return CatalogDtos.VariantDto.builder()
-                                .id(v.getId())
-                                .sku(v.getSku())
-                                .price(v.getPrice())
-                                .costPrice(includeAdminPayload ? v.getCostPrice() : null)
-                                .stock(v.getStock())
-                                .size(CatalogDtos.SizeDto.builder()
-                                        .id(v.getSize().getId())
-                                        .name(v.getSize().getName())
-                                        .sortOrder(v.getSize().getSortOrder())
-                                        .build())
-                                .colorName(pc.getColor().getName())
-                                .hexCode(pc.getColor().getHexCode())
-                                .productId(p.getId())
-                                .productName(p.getName())
-                                .imageUrl(primaryImg)
-                                .build();
+                        return toVariantDto(v, includeAdminPayload, primaryImg);
                     }).toList();
 
             return CatalogDtos.ProductColorDto.builder()

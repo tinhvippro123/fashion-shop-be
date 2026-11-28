@@ -5,11 +5,13 @@ import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.entity.UserAddress;
 import com.fashionshop.be.domain.entity.Wishlist;
+import com.fashionshop.be.domain.enums.Gender;
 import com.fashionshop.be.dto.AuthDtos;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.UserMapper;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.UserRepository;
@@ -48,7 +50,7 @@ public class AccountService {
         user.updateProfile(
                 request.getFullName(),
                 request.getPhone(),
-                request.getGender(),
+                Gender.fromOptionalString(request.getGender()),
                 request.getDateOfBirth(),
                 request.getAvatarUrl()
         );

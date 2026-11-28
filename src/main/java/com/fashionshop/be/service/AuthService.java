@@ -2,6 +2,7 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.entity.UserAddress;
+import com.fashionshop.be.domain.enums.Gender;
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.dto.AuthDtos;
@@ -9,6 +10,7 @@ import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
+import com.fashionshop.be.mapper.UserMapper;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.security.GoogleTokenVerifier;
 import com.fashionshop.be.security.GoogleUserProfile;
@@ -23,7 +25,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -87,7 +88,7 @@ public class AuthService {
                                 .email(email)
                                 .fullName(request.getFullName().trim())
                                 .phone(request.getPhone() == null ? "" : request.getPhone().trim())
-                                .gender(request.getGender())
+                                .gender(Gender.fromString(request.getGender()))
                                 .dateOfBirth(request.getDateOfBirth())
                                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                                 .role(Role.CUSTOMER)
@@ -187,7 +188,7 @@ public class AuthService {
                                         .email(profile.email())
                                         .fullName(profile.fullName())
                                         .avatarUrl(profile.avatarUrl())
-                                        .gender("FEMALE")
+                                        .gender(Gender.FEMALE)
                                         .phone("")
                                         .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                                         .role(Role.CUSTOMER)
@@ -223,13 +224,5 @@ public class AuthService {
                                 .token(token)
                                 .user(userMapper.toUserDto(user))
                                 .build();
-        }
-
-        public static void validateBirthDate(LocalDate dob) {
-                User.validateBirthDate(dob);
-        }
-
-        public static String normalizeGender(String raw) {
-                return User.normalizeGender(raw);
         }
 }

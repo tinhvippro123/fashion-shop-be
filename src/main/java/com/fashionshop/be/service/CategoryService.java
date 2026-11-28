@@ -5,6 +5,7 @@ import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.CategoryRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;

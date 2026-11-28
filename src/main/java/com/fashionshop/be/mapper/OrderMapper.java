@@ -1,9 +1,10 @@
-package com.fashionshop.be.service;
+package com.fashionshop.be.mapper;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.dto.OrderDtos;
+import com.fashionshop.be.service.SlugUtils;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;

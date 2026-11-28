@@ -2,12 +2,12 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
-import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.StockImport;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.dto.AdminDtos;
 import com.fashionshop.be.dto.CatalogDtos;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
@@ -37,6 +37,7 @@ public class AnalyticsService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
     private final StockImportRepository stockImportRepository;
+    private final CatalogMapper catalogMapper;
 
     @Transactional(readOnly = true)
     public AdminDtos.DashboardResponseDto getDashboardAndReports() {
@@ -192,20 +193,7 @@ public class AnalyticsService {
                 .findByStockLessThanEqualOrderByStockAsc(5)
                 .stream()
                 .limit(10)
-                .map(v -> {
-                    ProductColor pc = v.getProductColor();
-                    return CatalogDtos.VariantDto.builder()
-                            .id(v.getId())
-                            .sku(v.getSku())
-                            .price(v.getPrice())
-                            .costPrice(v.getCostPrice())
-                            .stock(v.getStock())
-                            .size(CatalogDtos.SizeDto.builder().id(v.getSize().getId()).name(v.getSize().getName()).build())
-                            .colorName(pc.getColor().getName())
-                            .productId(pc.getProduct().getId())
-                            .productName(pc.getProduct().getName())
-                            .build();
-                })
+                .map(v -> catalogMapper.toVariantDto(v, true))
                 .toList();
 
         return AdminDtos.DashboardResponseDto.builder()

@@ -17,6 +17,8 @@ import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
+import com.fashionshop.be.mapper.CatalogMapper;
+import com.fashionshop.be.mapper.OrderMapper;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
 import com.fashionshop.be.pattern.payment.PaymentInitResult;

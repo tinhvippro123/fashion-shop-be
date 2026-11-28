@@ -3,6 +3,7 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.dto.CatalogDtos;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.OrderItemRepository;
 import com.fashionshop.be.repository.ReviewRepository;
 import lombok.RequiredArgsConstructor;

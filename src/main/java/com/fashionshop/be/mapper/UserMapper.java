@@ -1,7 +1,8 @@
-package com.fashionshop.be.service;
+package com.fashionshop.be.mapper;
 
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.entity.UserAddress;
+import com.fashionshop.be.domain.enums.Gender;
 import com.fashionshop.be.dto.AuthDtos;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +20,7 @@ public class UserMapper {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .phone(user.getPhone() == null ? "" : user.getPhone())
-                .gender(user.getGender() == null ? "FEMALE" : user.getGender())
+                .gender(user.getGender() == null ? Gender.FEMALE.name() : user.getGender().name())
                 .dateOfBirth(user.getDateOfBirth() == null ? null : user.getDateOfBirth().toString())
                 .avatar(user.getAvatarUrl())
                 .role(user.getRole().name())

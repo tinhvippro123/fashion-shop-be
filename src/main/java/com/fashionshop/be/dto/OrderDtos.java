@@ -281,5 +281,21 @@ public class OrderDtos {
     public static class VoucherActionRequest {
         private String action;
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VnPayCallbackResult {
+        private boolean success;
+        private String orderCode;
+        private Long orderId;
+        private BigDecimal amount;
+        private String bankCode;
+        private String transactionNo;
+        private String responseCode;
+        private String message;
+        private String payDate;
+    }
 }
 

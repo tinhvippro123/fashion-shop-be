@@ -21,12 +21,14 @@ import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.entity.Wishlist;
 import com.fashionshop.be.domain.enums.BannerPosition;
 import com.fashionshop.be.domain.enums.DiscountType;
+import com.fashionshop.be.domain.enums.Gender;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.domain.enums.VoucherStatus;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.BannerRepository;
 import com.fashionshop.be.repository.CategoryRepository;
 import com.fashionshop.be.repository.ColorRepository;
@@ -97,7 +99,7 @@ public class DataInitializer implements CommandLineRunner {
                 .passwordHash(passwordEncoder.encode("admin123"))
                 .fullName("Quản Trị Viên LUXE")
                 .phone("0909888999")
-                .gender("MALE")
+                .gender(Gender.MALE)
                 .dateOfBirth(LocalDate.of(1995, 5, 20))
                 .role(Role.ADMIN)
                 .status(UserStatus.ACTIVE)
@@ -108,7 +110,7 @@ public class DataInitializer implements CommandLineRunner {
                 .passwordHash(passwordEncoder.encode("123456"))
                 .fullName("Nguyễn Minh Anh")
                 .phone("0901234567")
-                .gender("FEMALE")
+                .gender(Gender.FEMALE)
                 .dateOfBirth(LocalDate.of(2000, 8, 15))
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -119,7 +121,7 @@ public class DataInitializer implements CommandLineRunner {
                 .passwordHash(passwordEncoder.encode("123456"))
                 .fullName("Trần Thị Bảo Ngọc")
                 .phone("0912345678")
-                .gender("FEMALE")
+                .gender(Gender.FEMALE)
                 .dateOfBirth(LocalDate.of(1998, 11, 2))
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -130,7 +132,7 @@ public class DataInitializer implements CommandLineRunner {
                 .passwordHash(passwordEncoder.encode("123456"))
                 .fullName("Lê Hoàng Nam")
                 .phone("0987654321")
-                .gender("MALE")
+                .gender(Gender.MALE)
                 .dateOfBirth(LocalDate.of(1997, 3, 10))
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -922,7 +924,7 @@ public class DataInitializer implements CommandLineRunner {
         order.addItem(OrderItem.builder()
                 .variant(variant)
                 .productId(product.getId())
-                .productSlug(com.fashionshop.be.service.CatalogMapper.buildProductSlug(product))
+                .productSlug(CatalogMapper.buildProductSlug(product))
                 .productName(product.getName())
                 .colorName(pc.getColor().getName())
                 .sizeName(variant.getSize().getName())

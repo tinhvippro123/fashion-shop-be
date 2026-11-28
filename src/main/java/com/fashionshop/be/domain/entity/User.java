@@ -1,5 +1,6 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.domain.enums.Gender;
 import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.exception.BusinessException;
@@ -43,8 +44,9 @@ public class User extends BaseEntity {
     @Column(length = 25)
     private String phone;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 20)
-    private String gender = "FEMALE";
+    private Gender gender = Gender.FEMALE;
 
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
@@ -71,7 +73,7 @@ public class User extends BaseEntity {
             String passwordHash,
             String fullName,
             String phone,
-            String gender,
+            Gender gender,
             LocalDate dateOfBirth,
             String avatarUrl,
             Role role,
@@ -82,7 +84,7 @@ public class User extends BaseEntity {
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.phone = phone;
-        this.gender = normalizeGender(gender);
+        this.gender = gender != null ? gender : Gender.FEMALE;
         this.dateOfBirth = dateOfBirth;
         this.avatarUrl = avatarUrl;
         this.role = role != null ? role : Role.CUSTOMER;
@@ -102,24 +104,10 @@ public class User extends BaseEntity {
         }
     }
 
-    public static String normalizeGender(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "FEMALE";
-        }
-        String upper = raw.trim().toUpperCase();
-        if ("NAM".equals(upper) || "MALE".equals(upper)) {
-            return "MALE";
-        }
-        if ("KHÁC".equals(upper) || "KHAC".equals(upper) || "OTHER".equals(upper)) {
-            return "OTHER";
-        }
-        return "FEMALE";
-    }
-
     public void updateProfile(
             String fullName,
             String phone,
-            String gender,
+            Gender gender,
             LocalDate dateOfBirth,
             String avatarUrl
     ) {
@@ -129,8 +117,8 @@ public class User extends BaseEntity {
         if (phone != null) {
             this.phone = phone.trim();
         }
-        if (gender != null && !gender.isBlank()) {
-            this.gender = normalizeGender(gender);
+        if (gender != null) {
+            this.gender = gender;
         }
         if (dateOfBirth != null) {
             validateBirthDate(dateOfBirth);

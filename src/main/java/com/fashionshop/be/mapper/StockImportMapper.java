@@ -1,9 +1,10 @@
-package com.fashionshop.be.service;
+package com.fashionshop.be.mapper;
 
 import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.StockImport;
 import com.fashionshop.be.dto.AdminDtos;
+import com.fashionshop.be.service.SlugUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

@@ -136,7 +136,7 @@ public class AdminCustomerService {
                 .name(user.getFullName())
                 .email(user.getEmail())
                 .phone(user.getPhone() == null || user.getPhone().isBlank() ? "Chưa cập nhật" : user.getPhone())
-                .gender(user.getGender())
+                .gender(user.getGender() == null ? null : user.getGender().name())
                 .dateOfBirth(user.getDateOfBirth() == null ? null : user.getDateOfBirth().toString())
                 .orders(summary.totalOrders())
                 .totalOrders(summary.totalOrders())

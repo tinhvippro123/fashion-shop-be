@@ -21,19 +21,19 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @GetMapping("/vnpay/callback")
-    public ApiResponse<PaymentService.VnPayCallbackResult> handleVnPayCallback(@RequestParam Map<String, String> queryParams) {
-        PaymentService.VnPayCallbackResult result = paymentService.verifyVnPayCallback(queryParams);
+    public ApiResponse<OrderDtos.VnPayCallbackResult> handleVnPayCallback(@RequestParam Map<String, String> queryParams) {
+        OrderDtos.VnPayCallbackResult result = paymentService.verifyVnPayCallback(queryParams);
         return ApiResponse.ok("Xử lý kết quả giao dịch VNPay thành công", result);
     }
 
     @PostMapping("/direct-pay")
-    public ApiResponse<PaymentService.VnPayCallbackResult> handleDirectPay(
+    public ApiResponse<OrderDtos.VnPayCallbackResult> handleDirectPay(
             @RequestBody(required = false) OrderDtos.DirectPayRequest body
     ) {
         String orderCode = body == null ? null : body.getOrderCode();
         String bankCode = (body == null || body.getBankCode() == null) ? "NCB" : body.getBankCode();
         String phone = body == null ? null : body.getPhone();
-        PaymentService.VnPayCallbackResult result = paymentService.markDirectPaymentSuccess(orderCode, bankCode, phone);
+        OrderDtos.VnPayCallbackResult result = paymentService.markDirectPaymentSuccess(orderCode, bankCode, phone);
         return ApiResponse.ok("Thanh toán thành công trực tiếp", result);
     }
 }
