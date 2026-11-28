@@ -34,11 +34,12 @@ public class AccountService {
     private final ProductRepository productRepository;
     private final CatalogService catalogService;
     private final PasswordEncoder passwordEncoder;
+    private final UserMapper userMapper;
 
     @Transactional(readOnly = true)
     public AuthDtos.UserDto getProfile() {
         User user = securityUtils.getCurrentUserRequired();
-        return AuthService.toUserDto(user);
+        return userMapper.toUserDto(user);
     }
 
     @Transactional
@@ -51,7 +52,7 @@ public class AccountService {
                 request.getDateOfBirth(),
                 request.getAvatarUrl()
         );
-        return AuthService.toUserDto(userRepository.save(user));
+        return userMapper.toUserDto(userRepository.save(user));
     }
 
     @Transactional
@@ -83,7 +84,7 @@ public class AccountService {
             }
         }
         return user.getAddressesSorted().stream()
-                .map(this::toAddressDto)
+                .map(userMapper::toAddressDto)
                 .toList();
     }
 
@@ -118,7 +119,7 @@ public class AccountService {
                 .filter(a -> a.getId() != null)
                 .max(Comparator.comparingLong(UserAddress::getId))
                 .orElse(address);
-        return toAddressDto(persisted);
+        return userMapper.toAddressDto(persisted);
     }
 
     @Transactional
@@ -143,7 +144,7 @@ public class AccountService {
                 request.isDefault()
         );
         User savedUser = userRepository.saveAndFlush(user);
-        return toAddressDto(savedUser.findOwnedAddress(id));
+        return userMapper.toAddressDto(savedUser.findOwnedAddress(id));
     }
 
     @Transactional
@@ -178,20 +179,6 @@ public class AccountService {
                     wishlistRepository.save(Wishlist.builder().user(user).product(product).build());
                     return true;
                 });
-    }
-
-    private AuthDtos.AddressDto toAddressDto(UserAddress a) {
-        return AuthDtos.AddressDto.builder()
-                .id(a.getId())
-                .recipientName(a.getRecipientName())
-                .phone(a.getPhone())
-                .province(a.getProvince())
-                .district(a.getDistrict())
-                .ward(a.getWard())
-                .streetAddress(a.getStreetAddress())
-                .fullAddress(a.getFullAddress())
-                .isDefault(a.isDefault())
-                .build();
     }
 }
 

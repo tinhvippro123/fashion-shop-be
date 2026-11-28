@@ -7,6 +7,7 @@ import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.dto.CartDtos;
+import com.fashionshop.be.event.ProductVariantRemovedEvent;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.CartRepository;
@@ -14,6 +15,7 @@ import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,6 +85,20 @@ public class CartService {
         cart.clear();
         Cart saved = cartRepository.saveAndFlush(cart);
         return toCartResponseDto(saved);
+    }
+
+    @EventListener
+    @Transactional
+    public void onProductVariantRemoved(ProductVariantRemovedEvent event) {
+        if (event == null || event.variantId() == null) {
+            return;
+        }
+        List<Cart> affectedCarts = cartRepository.findAllContainingVariantId(event.variantId());
+        for (Cart cart : affectedCarts) {
+            if (cart.removeItemsByVariantId(event.variantId())) {
+                cartRepository.saveAndFlush(cart);
+            }
+        }
     }
 
     @Transactional

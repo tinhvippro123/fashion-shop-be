@@ -965,17 +965,31 @@ class OopDomainAndPatternTest {
         assertFalse(adminControllerBypassesFacade,
                 "AdminController must not bypass AdminManagementService Facade");
 
-        // 2. CatalogMapper must be a pure transformation component (SRP) with zero Repository fields
-        boolean catalogMapperHasRepositories = Arrays.stream(com.fashionshop.be.service.CatalogMapper.class.getDeclaredFields())
-                .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
-        assertFalse(catalogMapperHasRepositories,
-                "CatalogMapper must be a pure DTO mapper without Repository dependencies");
+        // 2. CatalogMapper, UserMapper & StockImportMapper must be pure transformation components (SRP) with zero Repository fields
+        List<Class<?>> pureMappers = List.of(
+                com.fashionshop.be.service.CatalogMapper.class,
+                com.fashionshop.be.service.OrderMapper.class,
+                com.fashionshop.be.service.UserMapper.class,
+                com.fashionshop.be.service.StockImportMapper.class
+        );
+        for (Class<?> mapperClass : pureMappers) {
+            boolean mapperHasRepositories = Arrays.stream(mapperClass.getDeclaredFields())
+                    .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
+            assertFalse(mapperHasRepositories,
+                    mapperClass.getSimpleName() + " must be a pure DTO mapper without Repository dependencies");
+        }
 
-        // 3. CartService must delegate CartItem mutations to Cart Aggregate Root rather than CartItemRepository
-        boolean cartServiceUsesCartItemRepo = Arrays.stream(com.fashionshop.be.service.CartService.class.getDeclaredFields())
-                .anyMatch(f -> f.getType().getName().endsWith("CartItemRepository"));
-        assertFalse(cartServiceUsesCartItemRepo,
-                "CartService must operate through Cart Aggregate Root instead of CartItemRepository");
+        // 3. Cart Aggregate Root: Neither CartService nor AdminProductService may bypass Cart via CartItemRepository
+        List<Class<?>> cartTouchingServices = List.of(
+                com.fashionshop.be.service.CartService.class,
+                com.fashionshop.be.service.AdminProductService.class
+        );
+        for (Class<?> svcClass : cartTouchingServices) {
+            boolean usesCartItemRepo = Arrays.stream(svcClass.getDeclaredFields())
+                    .anyMatch(f -> f.getType().getName().endsWith("CartItemRepository"));
+            assertFalse(usesCartItemRepo,
+                    svcClass.getSimpleName() + " must operate through Cart Aggregate Root / Domain Event instead of CartItemRepository");
+        }
 
         // 4. AccountService must operate on User Aggregate Root without UserAddressRepository bypass
         boolean accountServiceUsesAddressRepo = Arrays.stream(com.fashionshop.be.service.AccountService.class.getDeclaredFields())
@@ -1012,6 +1026,21 @@ class OopDomainAndPatternTest {
         ReflectionTestUtils.setField(firstItem, "id", 901L);
         cart.updateItemQuantity(901L, 3);
         assertEquals(3, cart.getTotalItems());
+
+        ProductVariant secondVariant = ProductVariant.builder()
+                .size(Size.builder().name("M").sortOrder(2).build())
+                .sku("DL-DEN-M")
+                .price(new BigDecimal("1000000"))
+                .stock(5)
+                .build();
+        ReflectionTestUtils.setField(secondVariant, "id", 502L);
+        pc.addVariant(secondVariant);
+        cart.addOrIncreaseVariant(secondVariant, 1);
+        assertEquals(2, cart.getItems().size());
+        assertTrue(cart.removeItemsByVariantId(502L), "removeItemsByVariantId must purge matching variant from Cart");
+        assertEquals(1, cart.getItems().size());
+        assertEquals(501L, cart.getItems().get(0).getVariant().getId());
+
         cart.updateItemQuantity(901L, 0); // <= 0 removes item from aggregate
         assertTrue(cart.getItems().isEmpty());
 
@@ -1443,5 +1472,21 @@ class OopDomainAndPatternTest {
         assertEquals(2, blackColor.getImages().size());
         assertEquals("/img/akd-black-2.jpg", blackColor.getImages().get(1).getImageUrl());
         assertEquals(1, blackColor.getImages().get(1).getDisplayOrder());
+
+        // Information Hiding on AuthResponse: HTTP boundary strips raw JWT while preserving user DTO
+        com.fashionshop.be.dto.AuthDtos.UserDto userDto = com.fashionshop.be.dto.AuthDtos.UserDto.builder()
+                .id("1")
+                .email("cookie@luxe.vn")
+                .name("Cookie User")
+                .isAdmin(false)
+                .build();
+        com.fashionshop.be.dto.AuthDtos.AuthResponse internalAuth = com.fashionshop.be.dto.AuthDtos.AuthResponse.builder()
+                .token("jwt-secret-token")
+                .user(userDto)
+                .build();
+        com.fashionshop.be.dto.AuthDtos.AuthResponse publicAuth = internalAuth.withoutToken();
+        assertEquals("jwt-secret-token", internalAuth.getToken());
+        assertNull(publicAuth.getToken(), "HTTP AuthResponse must strip raw JWT token when stored in HttpOnly cookie");
+        assertSame(userDto, publicAuth.getUser());
     }
 }

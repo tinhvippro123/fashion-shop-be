@@ -1,6 +1,5 @@
 package com.fashionshop.be.service;
 
-import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.StockImport;
 import com.fashionshop.be.domain.entity.StockImportItem;
@@ -24,12 +23,13 @@ public class StockImportService {
     private final StockImportRepository stockImportRepository;
     private final ProductVariantRepository productVariantRepository;
     private final SecurityUtils securityUtils;
+    private final StockImportMapper stockImportMapper;
 
     @Transactional(readOnly = true)
     public List<AdminDtos.StockImportResponseDto> getAllStockImports() {
         return stockImportRepository.findAllByOrderByCreatedAtDesc()
                 .stream()
-                .map(StockImportService::toDto)
+                .map(stockImportMapper::toDto)
                 .toList();
     }
 
@@ -37,7 +37,7 @@ public class StockImportService {
     public AdminDtos.StockImportResponseDto getStockImportById(Long id) {
         StockImport stockImport = stockImportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.STOCK_IMPORT_NOT_FOUND));
-        return toDto(stockImport);
+        return stockImportMapper.toDto(stockImport);
     }
 
     @Transactional
@@ -68,43 +68,7 @@ public class StockImportService {
         }
 
         StockImport saved = stockImportRepository.save(stockImport);
-        return toDto(saved);
-    }
-
-    public static AdminDtos.StockImportResponseDto toDto(StockImport si) {
-        List<AdminDtos.StockImportItemDto> items = si.getItems().stream()
-                .map(item -> {
-                    ProductVariant v = item.getVariant();
-                    ProductColor pc = v.getProductColor();
-                    return AdminDtos.StockImportItemDto.builder()
-                            .id(item.getId())
-                            .variantId(v.getId())
-                            .sku(v.getSku())
-                            .productName(pc.getProduct().getName())
-                            .colorName(pc.getColor().getName())
-                            .sizeName(v.getSize().getName())
-                            .quantity(item.getQuantity())
-                            .unitCost(item.getUnitCost())
-                            .subtotal(item.getSubtotal())
-                            .currentStock(v.getStock())
-                            .build();
-                })
-                .toList();
-
-        int totalQty = items.stream().mapToInt(AdminDtos.StockImportItemDto::getQuantity).sum();
-        return AdminDtos.StockImportResponseDto.builder()
-                .id(si.getId())
-                .importCode(si.getImportCode())
-                .supplierName(si.getSupplierName())
-                .note(si.getNote())
-                .totalCost(si.getTotalCost())
-                .formattedTotalCost(SlugUtils.formatVnd(si.getTotalCost()))
-                .createdByEmail(si.getCreatedByEmail())
-                .createdAt(SlugUtils.formatDateTime(si.getCreatedAt()))
-                .totalQuantity(totalQty)
-                .itemCount(items.size())
-                .items(items)
-                .build();
+        return stockImportMapper.toDto(saved);
     }
 }
 

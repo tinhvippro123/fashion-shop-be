@@ -10,9 +10,9 @@ import com.fashionshop.be.domain.entity.StockImport;
 import com.fashionshop.be.domain.entity.StockImportItem;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.dto.CatalogDtos;
+import com.fashionshop.be.event.ProductVariantRemovedEvent;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
-import com.fashionshop.be.repository.CartItemRepository;
 import com.fashionshop.be.repository.OrderItemRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
@@ -20,6 +20,7 @@ import com.fashionshop.be.repository.StockImportItemRepository;
 import com.fashionshop.be.repository.StockImportRepository;
 import com.fashionshop.be.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,12 +47,12 @@ public class AdminProductService {
     private final OrderItemRepository orderItemRepository;
     private final StockImportRepository stockImportRepository;
     private final StockImportItemRepository stockImportItemRepository;
-    private final CartItemRepository cartItemRepository;
     private final CategoryService categoryService;
     private final AttributeService attributeService;
     private final ProductStatsService productStatsService;
     private final CatalogMapper catalogMapper;
     private final SecurityUtils securityUtils;
+    private final ApplicationEventPublisher eventPublisher;
 
     private record PendingInitialStock(ProductVariant variant, int quantity, BigDecimal unitCost) {
     }
@@ -456,7 +457,7 @@ public class AdminProductService {
                 if (!hasHistory) {
                     for (ProductVariant v : pc.getVariants()) {
                         if (v.getId() != null) {
-                            cartItemRepository.deleteByVariantId(v.getId());
+                            eventPublisher.publishEvent(new ProductVariantRemovedEvent(v.getId()));
                         }
                     }
                     product.removeProductColor(pc);
@@ -471,7 +472,7 @@ public class AdminProductService {
                 for (ProductVariant ev : new ArrayList<>(pc.getVariants())) {
                     if (ev.getId() != null && !keptIds.contains(ev.getId())) {
                         if (!isVariantReferencedInHistory(ev.getId())) {
-                            cartItemRepository.deleteByVariantId(ev.getId());
+                            eventPublisher.publishEvent(new ProductVariantRemovedEvent(ev.getId()));
                             pc.removeVariant(ev);
                         } else {
                             ev.clearStockForDiscontinuedVariant();

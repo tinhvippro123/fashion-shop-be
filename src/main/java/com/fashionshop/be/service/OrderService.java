@@ -283,7 +283,7 @@ public class OrderService {
     private OrderDtos.OrderResponseDto persistStateChangeAndNotify(Order order, boolean includeAdminPayload) {
         if (order.getStatus() == OrderStatus.CANCELLED
                 && order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
-            voucherRepository.findByCodeIgnoreCase(order.getVoucherCode().trim())
+            voucherRepository.findByCodeIgnoreCaseForUpdate(order.getVoucherCode().trim())
                     .ifPresent(voucher -> {
                         voucher.restoreUsage();
                         voucherRepository.save(voucher);

@@ -19,6 +19,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
@@ -115,6 +116,23 @@ public class Cart extends BaseEntity {
     public void removeItemById(Long itemId) {
         CartItem item = findOwnedItem(itemId);
         removeItem(item);
+    }
+
+    public boolean removeItemsByVariantId(Long variantId) {
+        if (variantId == null) {
+            return false;
+        }
+        boolean removed = false;
+        Iterator<CartItem> iterator = this.items.iterator();
+        while (iterator.hasNext()) {
+            CartItem item = iterator.next();
+            if (item.getVariant() != null && Objects.equals(item.getVariant().getId(), variantId)) {
+                iterator.remove();
+                item.assignToCart(null);
+                removed = true;
+            }
+        }
+        return removed;
     }
 
     private CartItem findItemByVariant(ProductVariant targetVariant) {

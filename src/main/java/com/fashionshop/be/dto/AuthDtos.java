@@ -1,5 +1,6 @@
 package com.fashionshop.be.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -118,9 +119,16 @@ public class AuthDtos {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class AuthResponse {
         private String token;
         private UserDto user;
+
+        public AuthResponse withoutToken() {
+            return AuthResponse.builder()
+                    .user(this.user)
+                    .build();
+        }
     }
 
     @Data

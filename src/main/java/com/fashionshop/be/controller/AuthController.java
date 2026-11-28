@@ -7,6 +7,7 @@ import com.fashionshop.be.service.AuthService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,24 +21,33 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
 
+    public static final String ACCESS_TOKEN_COOKIE = "access_token";
+
     private final AuthService authService;
     private final AccountService accountService;
 
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure = false;
+
+    @Value("${app.jwt.expiration-ms:604800000}")
+    private long jwtExpirationMs = 7L * 24 * 3600 * 1000;
+
     private void setAuthCookie(HttpServletResponse response, String token) {
-        ResponseCookie cookie = ResponseCookie.from("access_token", token)
+        long maxAgeSeconds = Math.max(1L, jwtExpirationMs / 1000L);
+        ResponseCookie cookie = ResponseCookie.from(ACCESS_TOKEN_COOKIE, token)
                 .httpOnly(true)
-                .secure(false) // dev localhost HTTP; can be true on HTTPS production
+                .secure(cookieSecure)
                 .path("/")
-                .maxAge(7 * 24 * 3600)
+                .maxAge(maxAgeSeconds)
                 .sameSite("Lax")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     private void clearAuthCookie(HttpServletResponse response) {
-        ResponseCookie cookie = ResponseCookie.from("access_token", "")
+        ResponseCookie cookie = ResponseCookie.from(ACCESS_TOKEN_COOKIE, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(0)
                 .sameSite("Lax")
@@ -57,7 +67,7 @@ public class AuthController {
     ) {
         AuthDtos.AuthResponse authResp = authService.register(request);
         setAuthCookie(response, authResp.getToken());
-        return ApiResponse.ok("Đăng ký tài khoản thành công", authResp);
+        return ApiResponse.ok("Đăng ký tài khoản thành công", authResp.withoutToken());
     }
 
     @PostMapping("/login")
@@ -67,7 +77,7 @@ public class AuthController {
     ) {
         AuthDtos.AuthResponse authResp = authService.login(request);
         setAuthCookie(response, authResp.getToken());
-        return ApiResponse.ok("Đăng nhập thành công", authResp);
+        return ApiResponse.ok("Đăng nhập thành công", authResp.withoutToken());
     }
 
     @PostMapping("/google")
@@ -77,7 +87,7 @@ public class AuthController {
     ) {
         AuthDtos.AuthResponse authResp = authService.loginWithGoogle(request);
         setAuthCookie(response, authResp.getToken());
-        return ApiResponse.ok("Đăng nhập Google thành công", authResp);
+        return ApiResponse.ok("Đăng nhập Google thành công", authResp.withoutToken());
     }
 
     @PostMapping("/logout")

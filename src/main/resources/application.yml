@@ -42,6 +42,8 @@ spring:
             trust: "*"
 
 app:
+  cookie:
+    secure: ${COOKIE_SECURE:false}
   jwt:
     secret: ${JWT_SECRET:LuxeFashionOopUniversityCourseSecretKeyForJwtHs256Authentication2026!}
     expiration-ms: 604800000

@@ -46,6 +46,7 @@ public class AuthService {
     private final OtpService otpService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final EmailService emailService;
+    private final UserMapper userMapper;
 
     // ================= REGISTER & REGISTER OTP =================
 
@@ -121,7 +122,7 @@ public class AuthService {
         String token = jwtTokenProvider.generateToken(saved);
         return AuthDtos.AuthResponse.builder()
                 .token(token)
-                .user(toUserDto(saved))
+                .user(userMapper.toUserDto(saved))
                 .build();
     }
 
@@ -202,7 +203,7 @@ public class AuthService {
         String token = jwtTokenProvider.generateToken(user);
         return AuthDtos.AuthResponse.builder()
                 .token(token)
-                .user(toUserDto(user))
+                .user(userMapper.toUserDto(user))
                 .build();
     }
 
@@ -224,7 +225,7 @@ public class AuthService {
         String token = jwtTokenProvider.generateToken(user);
         return AuthDtos.AuthResponse.builder()
                 .token(token)
-                .user(toUserDto(user))
+                .user(userMapper.toUserDto(user))
                 .build();
     }
 
@@ -238,21 +239,5 @@ public class AuthService {
 
     public String getOtpForTesting(String email) {
         return otpService.peekActiveOtp(OtpPurpose.REGISTER, email);
-    }
-
-    public static AuthDtos.UserDto toUserDto(User user) {
-        return AuthDtos.UserDto.builder()
-                .id(String.valueOf(user.getId()))
-                .name(user.getFullName())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .phone(user.getPhone() == null ? "" : user.getPhone())
-                .gender(user.getGender() == null ? "FEMALE" : user.getGender())
-                .dateOfBirth(user.getDateOfBirth() == null ? null : user.getDateOfBirth().toString())
-                .avatar(user.getAvatarUrl())
-                .role(user.getRole().name())
-                .isAdmin(user.isAdmin())
-                .status(user.getStatus().name())
-                .build();
     }
 }
