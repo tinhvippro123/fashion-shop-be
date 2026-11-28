@@ -580,6 +580,9 @@ class OopDomainAndPatternTest {
     void coreAggregatesAndBaseEntityMustExposeZeroPublicSettersAcrossHierarchy() {
         List<Class<?>> strictlyEncapsulatedClasses = List.of(
                 BaseEntity.class,
+                Category.class,
+                Product.class,
+                Review.class,
                 Order.class,
                 OrderItem.class,
                 StockImport.class,
@@ -597,6 +600,124 @@ class OopDomainAndPatternTest {
             assertFalse(hasAnyPublicSetter,
                     domainClass.getSimpleName() + " must not expose any declared or inherited public set* mutators");
         }
+
+        boolean hasPublicBackdateMutator = Arrays.stream(BaseEntity.class.getMethods())
+                .anyMatch(m -> m.getName().equals("backdateCreatedAt"));
+        assertFalse(hasPublicBackdateMutator,
+                "BaseEntity must not expose public backdateCreatedAt mutator that weakens createdAt audit immutability");
+
+        boolean orderMapperDependsOnRepositories = Arrays.stream(com.fashionshop.be.service.OrderMapper.class.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
+        assertFalse(orderMapperDependsOnRepositories,
+                "OrderMapper must be a pure transformation component without Repository dependencies");
+
+        Product stoppedProduct = Product.builder()
+                .name("Áo Ngừng Kinh Doanh")
+                .slug("ao-ngung-kinh-doanh")
+                .basePrice(new BigDecimal("600000"))
+                .isActive(false)
+                .build();
+        ProductColor stoppedPc = ProductColor.builder().isActive(true).build();
+        ProductVariant stoppedVariant = ProductVariant.builder().sku("STOP-S").price(BigDecimal.ZERO).stock(10).build();
+        stoppedPc.addVariant(stoppedVariant);
+        stoppedProduct.addProductColor(stoppedPc);
+
+        BusinessException stoppedEx = assertThrows(BusinessException.class, () -> stoppedVariant.deductStock(2),
+                "ProductVariant.deductStock must reject purchase when owning Product is inactive");
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_STOPPED_BUSINESS, stoppedEx.getErrorCode());
+        assertEquals(10, stoppedVariant.getStock(), "Stock must remain untouched when stopped product purchase is rejected");
+
+        // Discontinued ProductColor must also reject sale availability
+        stoppedProduct.changePublishState(true);
+        stoppedPc.setActive(false);
+        BusinessException stoppedColorEx = assertThrows(BusinessException.class, stoppedVariant::ensureAvailableForSale);
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_STOPPED_BUSINESS, stoppedColorEx.getErrorCode());
+
+        // Category cycle protection (direct self-parent and indirect ancestor cycle) & encapsulated updateDetails
+        Category catRoot = Category.builder().name("Nữ").slug("nu").isActive(true).build();
+        Category catChild = Category.builder().name("Đầm").slug("dam").isActive(true).build();
+        Category catSub = Category.builder().name("Đầm lụa").slug("dam-lua").isActive(true).build();
+        catRoot.addChild(catChild);
+        catChild.addChild(catSub);
+        assertThrows(BusinessException.class, () -> catRoot.assignParent(catRoot), "Category cannot be its own parent");
+        BusinessException cycleEx = assertThrows(BusinessException.class, () -> catRoot.assignParent(catSub),
+                "Category cannot assign a descendant as its parent");
+        assertEquals(com.fashionshop.be.exception.ErrorCode.CATEGORY_CYCLE_DETECTED, cycleEx.getErrorCode());
+        catSub.updateDetails("  Đầm Lụa Cao Cấp  ", "dam-lua-cao-cap", "Mô tả mới", false);
+        assertEquals("Đầm Lụa Cao Cấp", catSub.getName());
+        assertFalse(catSub.isActive());
+
+        // Review.updateContent enforces rating invariant (1..5)
+        Review editableReview = Review.builder().rating(5).comment("Tốt").build();
+        assertThrows(BusinessException.class, () -> editableReview.updateContent(0, "Lỗi"));
+        assertThrows(BusinessException.class, () -> editableReview.updateContent(6, "Lỗi"));
+        editableReview.updateContent(4, "  Rất ưng ý  ");
+        assertEquals(4, editableReview.getRating());
+        assertEquals("Rất ưng ý", editableReview.getComment());
+
+        // Product.validateReadyForSale() encapsulates all 4 publishing invariants
+        Product draftProd = Product.builder().name("Nháp").slug("nhap").basePrice(BigDecimal.ZERO).isActive(false).build();
+        draftProd.validateReadyForSale(); // Draft skips active sale checks
+
+        Product pubProd = Product.builder().name("Áo Mới").slug("ao-moi").basePrice(new BigDecimal("500")).isActive(true).build();
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_PRICE_REQUIRED,
+                assertThrows(BusinessException.class, pubProd::validateReadyForSale).getErrorCode());
+
+        pubProd.updateBasePrice(new BigDecimal("500000"));
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_IMAGES_REQUIRED,
+                assertThrows(BusinessException.class, pubProd::validateReadyForSale).getErrorCode());
+
+        ProductColor draftColorWithImg = ProductColor.builder().isActive(false).build();
+        draftColorWithImg.addImage(ProductImage.builder().imageUrl("/img/draft.jpg").displayOrder(0).build());
+        pubProd.addProductColor(draftColorWithImg);
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_VARIANTS_REQUIRED,
+                assertThrows(BusinessException.class, pubProd::validateReadyForSale).getErrorCode());
+
+        ProductColor activeBlack = ProductColor.builder().isActive(true).build();
+        activeBlack.addImage(ProductImage.builder().imageUrl("/img/black.jpg").displayOrder(0).build());
+        activeBlack.addVariant(ProductVariant.builder().sku("AM-BLK-S").price(new BigDecimal("500000")).stock(5).build());
+        ProductColor activeWhiteMissingImg = ProductColor.builder().isActive(true).build();
+        activeWhiteMissingImg.addVariant(ProductVariant.builder().sku("AM-WHT-S").price(new BigDecimal("500000")).stock(5).build());
+        pubProd.addProductColor(activeBlack);
+        pubProd.addProductColor(activeWhiteMissingImg);
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_COLOR_IMAGES_REQUIRED,
+                assertThrows(BusinessException.class, pubProd::validateReadyForSale).getErrorCode());
+
+        activeWhiteMissingImg.addImage(ProductImage.builder().imageUrl("/img/white.jpg").displayOrder(0).build());
+        pubProd.validateReadyForSale(); // Now valid for sale!
+
+        // Pure OrderMapper works without database or mocks
+        com.fashionshop.be.service.OrderMapper pureMapper = new com.fashionshop.be.service.OrderMapper();
+        Order mappedOrder = Order.builder()
+                .orderCode("ORD-MAP-01")
+                .recipientName("Khách LUXE")
+                .recipientPhone("0901234567")
+                .shippingAddress("Quận 1")
+                .paymentMethod(PaymentMethod.COD)
+                .build();
+        mappedOrder.addItem(OrderItem.builder()
+                .productId(101L)
+                .productSlug("ao-blazer")
+                .productName("Áo Blazer")
+                .colorName("Đen")
+                .sizeName("M")
+                .sku("BLZ-M")
+                .quantity(1)
+                .unitPrice(new BigDecimal("900000"))
+                .build());
+        mappedOrder.addItem(OrderItem.builder()
+                .productId(102L)
+                .productSlug("quan-au")
+                .productName("Quần Âu")
+                .colorName("Đen")
+                .sizeName("M")
+                .sku("QA-M")
+                .quantity(1)
+                .unitPrice(new BigDecimal("700000"))
+                .build());
+        var orderDto = pureMapper.toOrderDto(mappedOrder, Set.of(101L));
+        assertTrue(orderDto.getItems().get(0).isReviewed());
+        assertFalse(orderDto.getItems().get(1).isReviewed());
 
         // Cart GRASP Information Expert: computes totalItems and totalPrice across CartItems
         Product blazer = Product.builder()

@@ -957,6 +957,7 @@ public class DataInitializer implements CommandLineRunner {
         order.addItem(OrderItem.builder()
                 .variant(variant)
                 .productId(product.getId())
+                .productSlug(com.fashionshop.be.service.CatalogMapper.buildProductSlug(product))
                 .productName(product.getName())
                 .colorName(pc.getColor().getName())
                 .sizeName(variant.getSize().getName())
@@ -969,8 +970,13 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
 
         order.recalculateTotals(new BigDecimal("30000"), discount);
-        order.backdateCreatedAt(createdAt);
-        orderRepository.save(order);
+        Order savedOrder = orderRepository.save(order);
+        if (createdAt != null && savedOrder.getId() != null) {
+            jdbcTemplate.update(
+                    "UPDATE orders SET created_at = ?, updated_at = ? WHERE id = ?",
+                    createdAt, createdAt, savedOrder.getId()
+            );
+        }
     }
 
     private String formatDescriptionToHtml(String raw, String productName) {

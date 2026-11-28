@@ -12,12 +12,10 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @Entity
 @Table(name = "reviews")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Review extends BaseEntity {
 
@@ -35,11 +33,9 @@ public class Review extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String comment;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "admin_reply", columnDefinition = "TEXT")
     private String adminReply;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "is_visible", nullable = false)
     private boolean isVisible = true;
 
@@ -52,15 +48,25 @@ public class Review extends BaseEntity {
             String adminReply,
             Boolean isVisible
     ) {
-        if (rating < 1 || rating > 5) {
-            throw new BusinessException(ErrorCode.REVIEW_RATING_INVALID);
-        }
+        validateRating(rating);
         this.user = user;
         this.product = product;
         this.rating = rating;
         this.comment = comment;
         this.adminReply = adminReply;
         this.isVisible = isVisible == null || isVisible;
+    }
+
+    private static void validateRating(int rating) {
+        if (rating < 1 || rating > 5) {
+            throw new BusinessException(ErrorCode.REVIEW_RATING_INVALID);
+        }
+    }
+
+    public void updateContent(int newRating, String newComment) {
+        validateRating(newRating);
+        this.rating = newRating;
+        this.comment = newComment == null ? null : newComment.trim();
     }
 
     public void reply(String replyContent) {

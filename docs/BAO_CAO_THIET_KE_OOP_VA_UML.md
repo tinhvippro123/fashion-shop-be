@@ -12,7 +12,7 @@
 
 | Tính chất | Cách hiện thực hóa trong mã nguồn `fashion-be` | Lớp / Phương thức tiêu biểu |
 | :--- | :--- | :--- |
-| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **9 thực thể nghiệp vụ cốt lõi** (`Order`, `OrderItem`, `StockImport`, `StockImportItem`, `Voucher`, `ProductVariant`, `Cart`, `CartItem`, `User`) **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa**.<br>- Các thuộc tính nhạy cảm trên các thực thể còn lại (`basePrice`, `discountPercent`, `isRead`, `adminReply`, `status`) khóa `@Setter(AccessLevel.NONE)` và chỉ thay đổi qua phương thức nghiệp vụ.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductVariant.importStock()`, `deductStock()`, `restoreStock()`, `updateSellingPrice()`, `updateIdentity()`<br>- `Order.transitionTo()`, `confirmOnlinePayment()`, `recalculateTotals()`, `applyVoucherCode()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`<br>- `User.changePasswordHash()`, `fillPhoneIfAbsent()`, `updateProfile()`<br>- `StockImport.createReceipt()`, `Review.reply()`, `Notification.markAsRead()` |
+| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **12 thực thể nghiệp vụ cốt lõi** (`Category`, `Product`, `Review`, `Order`, `OrderItem`, `StockImport`, `StockImportItem`, `Voucher`, `ProductVariant`, `Cart`, `CartItem`, `User`) **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa**.<br>- Các thuộc tính nhạy cảm trên các thực thể còn lại (`isRead`, `adminReply`, `status`) khóa `@Setter(AccessLevel.NONE)` và chỉ thay đổi qua phương thức nghiệp vụ.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `confirmOnlinePayment()`, `recalculateTotals()`, `applyVoucherCode()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`<br>- `User.changePasswordHash()`, `fillPhoneIfAbsent()`, `updateProfile()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()` |
 | **2. Kế thừa (`Inheritance`)** | - Tái sử dụng định danh `id` và dấu vết thời gian (`createdAt`, `updatedAt`, `@PrePersist`, `@PreUpdate`) qua lớp cơ sở trừu tượng `@MappedSuperclass`.<br>- Phân cấp ngoại lệ miền nghiệp vụ kế thừa từ `DomainException` và hoàn toàn độc lập với HTTP/Spring Web. | - `BaseEntity` $\leftarrow$ 21 lớp thực thể (`Product`, `Order`, `User`, `Category`...)<br>- `DomainException` $\leftarrow$ `BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException` |
 | **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo cổng thanh toán, cổng tạo URL VNPay và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
 | **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)` mà không cần biết lớp cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ, hiệu ứng chuyển trạng thái riêng và mẫu thông báo khách hàng riêng; mỗi trạng thái `PaymentStatus` tự định dạng nhãn thanh toán theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` (`formatNotificationTitle()`, `formatNotificationMessage()`)<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
@@ -23,7 +23,7 @@
 
 | Nguyên lý | Vận dụng thực tế trong dự án |
 | :--- | :--- |
-| **S — Single Responsibility (SRP)** | Tách bạch trách nhiệm tầng dịch vụ & ánh xạ: `CatalogService` (truy vấn Storefront & Facade), `CategoryService` (cây danh mục), `AttributeService` (màu/size), `AdminProductService` (đồng bộ biến thể & tồn đầu kỳ), `AdminVoucherService`, `AdminCustomerService`, `CatalogMapper`, `OrderService`, `OrderMapper`. |
+| **S — Single Responsibility (SRP)** | Tách bạch trách nhiệm tầng dịch vụ & ánh xạ thuần túy: `CatalogService` (truy vấn Storefront & Facade), `CategoryService` (cây danh mục), `AttributeService` (màu/size), `AdminProductService` (đồng bộ biến thể & tồn đầu kỳ), `AdminVoucherService`, `AdminCustomerService`, `CatalogMapper`, `OrderService`, `OrderMapper` (pure mapper hoàn toàn không phụ thuộc `Repository`). |
 | **O — Open/Closed (OCP)** | `DiscountStrategyFactory` và `PaymentStrategyFactory` tự động nạp `List<...Strategy>` vào `EnumMap`. `PaymentMethod` tự đóng gói `displayName` và `onlinePrepaid` — thêm cổng thanh toán mới (ví dụ MoMo) chỉ cần thêm hằng enum và 1 lớp `@Component implements PaymentStrategy`, không sửa logic `Order` hay `OrderService`. |
 | **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy` / `PaymentStrategy` đều thay thế hoàn toàn kiểu cha mà không làm sai lệch hợp đồng (trả về `BigDecimal >= 0` hoặc `PaymentInitResult` không `null`). |
 | **I — Interface Segregation (ISP)** | Các interface nhỏ, chuyên biệt đúng 1 mục đích: `VnPayUrlGenerator` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm). |
@@ -100,7 +100,6 @@ classDiagram
         -Long id
         -LocalDateTime createdAt
         -LocalDateTime updatedAt
-        +backdateCreatedAt(LocalDateTime) void
         #onCreate() void
         #onUpdate() void
     }
@@ -111,6 +110,8 @@ classDiagram
         -String name
         -String slug
         -boolean isActive
+        +assignParent(Category) void
+        +updateDetails(...) void
         +addChild(Category) void
         +collectSubtreeIds() Set~Long~
         +belongsToRoot(String) boolean
@@ -128,6 +129,8 @@ classDiagram
         +removeProductColor(ProductColor) void
         +updateBasePrice(BigDecimal) void
         +updateDiscountPercent(int) void
+        +validateReadyForSale() void
+        +applyDiscount(BigDecimal) BigDecimal
         +getEffectivePrice() BigDecimal
         +getTotalStock() int
     }
@@ -146,6 +149,7 @@ classDiagram
         -BigDecimal price
         -BigDecimal costPrice
         -int stock
+        +ensureAvailableForSale() void
         +getBaseSellingPrice() BigDecimal
         +getEffectivePrice() BigDecimal
         +importStock(int, BigDecimal) void
@@ -252,6 +256,7 @@ classDiagram
         -String comment
         -String adminReply
         -boolean isVisible
+        +updateContent(int, String) void
         +reply(String) void
         +toggleVisibility() void
     }

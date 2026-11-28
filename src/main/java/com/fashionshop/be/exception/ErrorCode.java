@@ -32,6 +32,7 @@ public enum ErrorCode {
     // --- Danh mục & Thuộc tính (Category & Attributes) ---
     CATEGORY_NOT_FOUND("Danh mục không tồn tại"),
     PARENT_CATEGORY_NOT_FOUND("Không tìm thấy danh mục cha"),
+    CATEGORY_CYCLE_DETECTED("Không thể chọn danh mục cha tạo vòng lặp phân cấp"),
     CATEGORY_HAS_CHILDREN("Không thể xóa danh mục cha đang có danh mục con"),
     CATEGORY_HAS_PRODUCTS("Không thể xóa danh mục đang chứa sản phẩm"),
     COLOR_NOT_FOUND("Màu sắc không tồn tại"),

@@ -25,12 +25,6 @@ public abstract class BaseEntity {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    public void backdateCreatedAt(LocalDateTime historicalTime) {
-        if (historicalTime != null) {
-            this.createdAt = historicalTime;
-        }
-    }
-
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();

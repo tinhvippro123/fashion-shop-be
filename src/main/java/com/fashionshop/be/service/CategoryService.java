@@ -70,20 +70,16 @@ public class CategoryService {
     public CatalogDtos.CategoryDto updateCategory(Long id, CatalogDtos.CategoryUpsertRequest request) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CATEGORY_NOT_FOUND));
-        category.setName(request.getName().trim());
-        if (request.getSlug() != null && !request.getSlug().isBlank()) {
-            category.setSlug(SlugUtils.toSlug(request.getSlug()));
-        }
-        category.setDescription(request.getDescription());
-        if (request.getParentId() != null && !request.getParentId().equals(id)) {
+        String resolvedSlug = (request.getSlug() != null && !request.getSlug().isBlank())
+                ? SlugUtils.toSlug(request.getSlug())
+                : null;
+        category.updateDetails(request.getName(), resolvedSlug, request.getDescription(), request.getIsActive());
+        if (request.getParentId() != null) {
             Category parent = categoryRepository.findById(request.getParentId())
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PARENT_CATEGORY_NOT_FOUND));
-            category.setParent(parent);
-        } else if (request.getParentId() == null) {
-            category.setParent(null);
-        }
-        if (request.getIsActive() != null) {
-            category.setActive(request.getIsActive());
+            category.assignParent(parent);
+        } else {
+            category.assignParent(null);
         }
         return catalogMapper.toCategoryTreeDto(categoryRepository.save(category));
     }

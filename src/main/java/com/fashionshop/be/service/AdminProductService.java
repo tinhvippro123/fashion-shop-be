@@ -12,7 +12,6 @@ import com.fashionshop.be.domain.entity.StockImportItem;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.dto.CatalogDtos;
-import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.CartItemRepository;
@@ -113,21 +112,6 @@ public class AdminProductService {
         boolean active = !"draft".equalsIgnoreCase(request.getStatus());
         BigDecimal resolvedBasePrice = request.getPrice() == null ? BigDecimal.ZERO : request.getPrice();
 
-        if (active) {
-            if (resolvedBasePrice.compareTo(new BigDecimal("1000")) < 0) {
-                throw new BusinessException(ErrorCode.PRODUCT_PRICE_REQUIRED);
-            }
-            boolean hasImages = (request.getImages() != null && !request.getImages().isEmpty()) ||
-                    (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
-            if (!hasImages) {
-                throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
-            }
-            boolean hasVariants = (request.getVariants() != null && !request.getVariants().isEmpty());
-            if (!hasVariants) {
-                throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
-            }
-        }
-
         int discountPercent = request.getDiscountPercent() == null
                 ? 0
                 : Math.min(100, Math.max(0, request.getDiscountPercent()));
@@ -153,9 +137,7 @@ public class AdminProductService {
                 .build();
 
         List<PendingInitialStock> initialStocks = populateColorsAndVariants(product, request, resolvedBasePrice);
-        if (active) {
-            validateActiveColorsHaveImages(product);
-        }
+        product.validateReadyForSale();
         Product saved = productRepository.save(product);
         recordInitialStockImportIfNeeded(saved, initialStocks);
         return catalogMapper.toProductDto(saved, true);
@@ -167,59 +149,28 @@ public class AdminProductService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
 
         Category category = categoryService.resolveCategoryByIdOrSlug(request.getCategory());
-        product.setCategory(category);
-        product.setName(request.getName().trim());
+        String cleanPrefix = (request.getSku() != null && !request.getSku().isBlank())
+                ? SlugUtils.toSkuCode(request.getSku())
+                : null;
+        product.updateCatalogDetails(
+                category,
+                request.getName(),
+                request.getBrand(),
+                cleanPrefix,
+                request.getDescription(),
+                request.getMaterial(),
+                request.getCareInstructions(),
+                request.getIsNew(),
+                request.getIsBestSeller()
+        );
         if (request.getPrice() != null) {
             product.updateBasePrice(request.getPrice());
         }
         if (request.getDiscountPercent() != null) {
             product.updateDiscountPercent(Math.min(100, Math.max(0, request.getDiscountPercent())));
         }
-        if (request.getDescription() != null) {
-            product.setDescription(request.getDescription());
-        }
-        if (request.getMaterial() != null) {
-            product.setMaterial(request.getMaterial());
-        }
-        if (request.getCareInstructions() != null) {
-            product.setCareInstructions(request.getCareInstructions());
-        }
-        if (request.getBrand() != null && !request.getBrand().isBlank()) {
-            product.setBrand(request.getBrand().trim());
-        }
-        if (request.getSku() != null && !request.getSku().isBlank()) {
-            String cleanPrefix = SlugUtils.toSkuCode(request.getSku());
-            if (!cleanPrefix.isBlank()) {
-                product.setSkuPrefix(cleanPrefix);
-            }
-        }
-        if (request.getIsNew() != null) {
-            product.setNew(request.getIsNew());
-        }
-        if (request.getIsBestSeller() != null) {
-            product.setBestSeller(request.getIsBestSeller());
-        }
         if (request.getStatus() != null) {
-            boolean active = !"draft".equalsIgnoreCase(request.getStatus());
-            product.setActive(active);
-            if (active) {
-                if (product.getBasePrice() == null || product.getBasePrice().compareTo(new BigDecimal("1000")) < 0) {
-                    throw new BusinessException(ErrorCode.PRODUCT_PRICE_REQUIRED);
-                }
-                boolean hasImgs = product.getProductColors().stream().filter(ProductColor::isActive).anyMatch(pc -> !pc.getImages().isEmpty()) ||
-                        (request.getImages() != null && !request.getImages().isEmpty()) ||
-                        (request.getColorImages() != null && request.getColorImages().values().stream().anyMatch(list -> list != null && !list.isEmpty()));
-                if (!hasImgs) {
-                    throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
-                }
-                boolean hasVars = product.getProductColors().stream()
-                        .filter(ProductColor::isActive)
-                        .anyMatch(pc -> !pc.getVariants().isEmpty());
-                boolean hasIncomingVars = request.getVariants() != null && !request.getVariants().isEmpty();
-                if (!hasVars && !hasIncomingVars) {
-                    throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
-                }
-            }
+            product.changePublishState(!"draft".equalsIgnoreCase(request.getStatus()));
         }
 
         List<PendingInitialStock> newlyAddedInitialStocks = List.of();
@@ -230,9 +181,7 @@ public class AdminProductService {
             firstColor.replaceImages(request.getImages());
         }
 
-        if (product.isActive()) {
-            validateActiveColorsHaveImages(product);
-        }
+        product.validateReadyForSale();
 
         Product saved = productRepository.save(product);
         recordInitialStockImportIfNeeded(saved, newlyAddedInitialStocks);
@@ -243,7 +192,7 @@ public class AdminProductService {
     public void deleteAdminProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        product.setActive(false);
+        product.deactivate();
         productRepository.save(product);
     }
 
@@ -625,15 +574,6 @@ public class AdminProductService {
             }
         }
         return false;
-    }
-
-    private void validateActiveColorsHaveImages(Product product) {
-        boolean hasColorWithoutImages = product.getProductColors().stream()
-                .filter(ProductColor::isActive)
-                .anyMatch(pc -> pc.getImages() == null || pc.getImages().isEmpty());
-        if (hasColorWithoutImages) {
-            throw new BusinessException(ErrorCode.PRODUCT_COLOR_IMAGES_REQUIRED);
-        }
     }
 
     Map<Long, double[]> loadReviewStats() {

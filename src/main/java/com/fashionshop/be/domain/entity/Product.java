@@ -15,7 +15,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -26,9 +25,10 @@ import java.util.List;
 @Entity
 @Table(name = "products")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product extends BaseEntity {
+
+    private static final BigDecimal MIN_PUBLISH_PRICE = new BigDecimal("1000");
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
@@ -46,11 +46,9 @@ public class Product extends BaseEntity {
     @Column(length = 100)
     private String brand = "LUXE";
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "base_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal basePrice;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "discount_percent", nullable = false)
     private int discountPercent = 0;
 
@@ -73,7 +71,6 @@ public class Product extends BaseEntity {
     private boolean isActive = true;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<ProductColor> productColors = new ArrayList<>();
@@ -137,31 +134,109 @@ public class Product extends BaseEntity {
         this.discountPercent = newDiscountPercent;
     }
 
+    public void updateCatalogDetails(
+            Category newCategory,
+            String newName,
+            String newBrand,
+            String newSkuPrefix,
+            String newDescription,
+            String newMaterial,
+            String newCareInstructions,
+            Boolean newFlag,
+            Boolean bestSellerFlag
+    ) {
+        if (newCategory != null) {
+            this.category = newCategory;
+        }
+        if (newName != null && !newName.isBlank()) {
+            this.name = newName.trim();
+        }
+        if (newBrand != null && !newBrand.isBlank()) {
+            this.brand = newBrand.trim();
+        }
+        if (newSkuPrefix != null && !newSkuPrefix.isBlank()) {
+            this.skuPrefix = newSkuPrefix.trim();
+        }
+        if (newDescription != null) {
+            this.description = newDescription;
+        }
+        if (newMaterial != null) {
+            this.material = newMaterial;
+        }
+        if (newCareInstructions != null) {
+            this.careInstructions = newCareInstructions;
+        }
+        if (newFlag != null) {
+            this.isNew = newFlag;
+        }
+        if (bestSellerFlag != null) {
+            this.isBestSeller = bestSellerFlag;
+        }
+    }
+
+    public void changePublishState(boolean active) {
+        this.isActive = active;
+    }
+
+    public void deactivate() {
+        this.isActive = false;
+    }
+
+    public void validateReadyForSale() {
+        if (!this.isActive) {
+            return;
+        }
+        if (this.basePrice == null || this.basePrice.compareTo(MIN_PUBLISH_PRICE) < 0) {
+            throw new BusinessException(ErrorCode.PRODUCT_PRICE_REQUIRED);
+        }
+        boolean hasAnyImage = this.productColors.stream()
+                .anyMatch(pc -> pc.getImages() != null && !pc.getImages().isEmpty());
+        if (!hasAnyImage) {
+            throw new BusinessException(ErrorCode.PRODUCT_IMAGES_REQUIRED);
+        }
+        List<ProductColor> activeColors = this.productColors.stream()
+                .filter(ProductColor::isActive)
+                .toList();
+        boolean hasActiveVariants = activeColors.stream()
+                .anyMatch(pc -> pc.getVariants() != null && !pc.getVariants().isEmpty());
+        if (!hasActiveVariants) {
+            throw new BusinessException(ErrorCode.PRODUCT_VARIANTS_REQUIRED);
+        }
+        boolean hasActiveColorWithoutImages = activeColors.stream()
+                .anyMatch(pc -> pc.getImages() == null || pc.getImages().isEmpty());
+        if (hasActiveColorWithoutImages) {
+            throw new BusinessException(ErrorCode.PRODUCT_COLOR_IMAGES_REQUIRED);
+        }
+    }
+
     public List<ProductColor> getProductColors() {
         return Collections.unmodifiableList(this.productColors);
     }
 
     public void addProductColor(ProductColor productColor) {
-        productColor.setProduct(this);
+        productColor.assignToProduct(this);
         this.productColors.add(productColor);
     }
 
     public void removeProductColor(ProductColor productColor) {
         if (this.productColors.remove(productColor)) {
-            productColor.setProduct(null);
+            productColor.assignToProduct(null);
         }
     }
 
+    public BigDecimal applyDiscount(BigDecimal originalPrice) {
+        if (originalPrice == null || originalPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return originalPrice == null ? BigDecimal.ZERO : originalPrice;
+        }
+        if (this.discountPercent <= 0) {
+            return originalPrice;
+        }
+        BigDecimal factor = BigDecimal.valueOf(100 - Math.min(this.discountPercent, 100));
+        return originalPrice.multiply(factor).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+    }
+
     public BigDecimal getEffectivePrice() {
-        if (basePrice == null) {
-            return BigDecimal.ZERO;
-        }
-        if (discountPercent <= 0) {
-            return basePrice;
-        }
-        BigDecimal factor = BigDecimal.valueOf(100 - Math.min(discountPercent, 100))
-                .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
-        return basePrice.multiply(factor).setScale(0, RoundingMode.HALF_UP);
+        return applyDiscount(this.basePrice);
     }
 
     public int getTotalStock() {

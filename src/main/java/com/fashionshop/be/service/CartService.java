@@ -55,10 +55,7 @@ public class CartService {
         ProductVariant variant = productVariantRepository.findById(request.getVariantId())
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
 
-        Product product = variant.getProductColor().getProduct();
-        if (!product.isActive()) {
-            throw new BusinessException(ErrorCode.PRODUCT_STOPPED_BUSINESS);
-        }
+        variant.ensureAvailableForSale();
 
         if (variant.getStock() <= 0) {
             throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
@@ -146,7 +143,7 @@ public class CartService {
                     continue;
                 }
                 ProductVariant variant = productVariantRepository.findById(syncItem.getVariantId()).orElse(null);
-                if (variant == null || variant.getStock() <= 0 || !variant.getProductColor().getProduct().isActive()) {
+                if (variant == null || variant.getStock() <= 0 || !variant.isAvailableForSale()) {
                     continue;
                 }
 

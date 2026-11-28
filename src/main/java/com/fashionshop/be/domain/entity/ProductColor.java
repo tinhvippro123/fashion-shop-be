@@ -26,6 +26,7 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductColor extends BaseEntity {
 
+    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
@@ -56,6 +57,10 @@ public class ProductColor extends BaseEntity {
         this.isActive = isActive == null || isActive;
         this.images = new ArrayList<>();
         this.variants = new ArrayList<>();
+    }
+
+    void assignToProduct(Product product) {
+        this.product = product;
     }
 
     public List<ProductImage> getImages() {

@@ -13,9 +13,11 @@ Backend RESTful API xây dựng bằng **Java 21 LTS**, **Spring Boot 4.0.8**, *
 2. **Tính Đóng gói chặt chẽ (`Encapsulation` - Rich Domain Model & GRASP Information Expert):**
    - Toàn bộ **21/21 thực thể `@Entity`** đều khóa constructor công khai (`@NoArgsConstructor(access = PROTECTED)` cho JPA + `@Builder` kiểm tra bất biến chặn số lượng/giá/tiền âm) và trả về `Collections.unmodifiableList(...)` cho các danh sách `@OneToMany`.
    - `OrderItem` & `StockImportItem`: Đóng vai trò **Immutable Snapshot** (không phơi bày bất kỳ `public setter` nào sau khi khởi tạo, chỉ gắn liên kết cha qua phương thức package-private `assignToOrder` / `assignToStockImport`).
-   - `ProductVariant`: Khóa setter trên `stock` và `costPrice`; đóng gói `importStock(qty, unitCost)` (tính giá vốn bình quân gia quyền), `deductStock(qty)`, `restoreStock(qty)`, `updateCostPrice(cost)` và tự tính giá bán thực tế `getEffectivePrice()`.
+   - `Product`: Khóa toàn bộ setter công khai; tự kiểm tra điều kiện đủ để đăng bán (`validateReadyForSale`), tự tính chiết khấu (`applyDiscount`) dùng chung cho cả `Product` và `ProductVariant`.
+   - `ProductVariant`: Khóa toàn bộ setter công khai; tự kiểm tra trạng thái đang kinh doanh (`ensureAvailableForSale`) trước khi trừ tồn kho (`deductStock`), tính giá vốn bình quân gia quyền khi nhập kho (`importStock`), hoàn kho (`restoreStock`) và tự tính giá bán thực tế `getEffectivePrice()`.
+   - `Category`: Khóa setter công khai, đóng gói cấu trúc cây đệ quy (`addChild`, `assignParent` chặn tạo vòng lặp phân cấp, `collectSubtreeIds`, `belongsToRoot`).
    - `Order`: Đóng gói tính toán tổng tiền (`recalculateTotals`), xác nhận thanh toán trực tuyến (`confirmOnlinePayment`) và chuyển trạng thái (`transitionTo`).
-   - `Voucher`, `Review`, `User`, `ContactMessage`, `StockImport`: Tự bảo vệ bất biến nội tại (số sao `1..5`, ngày kết thúc sau ngày bắt đầu, trần giảm `% <= 100`, độ tuổi `13..100`), kiểm tra điều kiện áp dụng (`validateApplicable`, `isUsableAt`), phản hồi (`reply`) và cộng dồn tổng chi phí (`addItem`).
+   - `Voucher`, `Review`, `User`, `ContactMessage`, `StockImport`: Tự bảo vệ bất biến nội tại (số sao `1..5` cả khi tạo lẫn cập nhật qua `updateContent`, ngày kết thúc sau ngày bắt đầu, trần giảm `% <= 100`, độ tuổi `13..100`), kiểm tra điều kiện áp dụng (`validateApplicable`, `isUsableAt`), phản hồi (`reply`) và cộng dồn tổng chi phí (`addItem`).
 3. **Tính Đa hình (`Polymorphism`), SOLID & Design Patterns (Tận dụng Idiomatic Java 21 & Spring Boot):**
    - **Strategy + Factory Pattern (Chuẩn OCP & DIP):**
      - `DiscountStrategy` (`PercentageDiscountStrategy`, `FixedAmountDiscountStrategy`) tự động đăng ký qua `List<DiscountStrategy>` trong `DiscountStrategyFactory`.

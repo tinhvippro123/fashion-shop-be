@@ -26,6 +26,7 @@ import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
 import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
+import com.fashionshop.be.repository.ReviewRepository;
 import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.VoucherRepository;
@@ -38,8 +39,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -50,6 +58,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final ProductVariantRepository productVariantRepository;
     private final VoucherRepository voucherRepository;
+    private final ReviewRepository reviewRepository;
     private final DiscountStrategyFactory discountStrategyFactory;
     private final PaymentStrategyFactory paymentStrategyFactory;
     private final SecurityUtils securityUtils;
@@ -101,14 +110,12 @@ public class OrderService {
             ProductVariant variant = productVariantRepository.findByIdForUpdate(itemReq.getVariantId())
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
 
+            // OOP Encapsulation & Information Expert: ProductVariant validates sale availability before deducting stock
             variant.deductStock(itemReq.getQuantity());
             productVariantRepository.save(variant);
 
             ProductColor pc = variant.getProductColor();
             Product product = pc.getProduct();
-            if (!product.isActive()) {
-                throw new BusinessException(ErrorCode.PRODUCT_STOPPED_BUSINESS);
-            }
 
             // GRASP Information Expert: ProductVariant calculates effective price; OrderItem calculates line total
             BigDecimal effectiveUnitPrice = variant.getEffectivePrice();
@@ -154,7 +161,7 @@ public class OrderService {
             });
         }
 
-        OrderDtos.OrderResponseDto dto = orderMapper.toOrderDto(saved);
+        OrderDtos.OrderResponseDto dto = mapSingleOrder(saved);
         PaymentStrategy paymentStrategy = paymentStrategyFactory.getStrategy(saved.getPaymentMethod());
         PaymentInitResult paymentResult = paymentStrategy.initiatePayment(
                 saved,
@@ -169,9 +176,10 @@ public class OrderService {
     @Transactional(readOnly = true)
     public List<OrderDtos.OrderResponseDto> getMyOrders() {
         User user = securityUtils.getCurrentUserRequired();
+        Set<Long> reviewedProductIds = new HashSet<>(reviewRepository.findReviewedProductIdsByUserId(user.getId()));
         return orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId())
                 .stream()
-                .map(orderMapper::toOrderDto)
+                .map(order -> orderMapper.toOrderDto(order, reviewedProductIds))
                 .toList();
     }
 
@@ -183,14 +191,14 @@ public class OrderService {
             if (!order.getOrderCode().equalsIgnoreCase(idOrCode.trim())) {
                 throw new UnauthorizedException(ErrorCode.UNAUTHENTICATED);
             }
-            return orderMapper.toOrderDto(order);
+            return mapSingleOrder(order);
         }
         if (!currentUser.isAdmin()
                 && order.getUser() != null
                 && !order.getUser().getId().equals(currentUser.getId())) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
-        return orderMapper.toOrderDto(order);
+        return mapSingleOrder(order);
     }
 
     @Transactional(readOnly = true)
@@ -206,7 +214,7 @@ public class OrderService {
         if (!order.getRecipientPhone().equals(phone.trim())) {
             throw new BusinessException(ErrorCode.ORDER_PHONE_MISMATCH);
         }
-        return orderMapper.toOrderDto(order);
+        return mapSingleOrder(order);
     }
 
     @Transactional
@@ -235,9 +243,32 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderDtos.OrderResponseDto> getAllAdminOrders() {
-        return orderRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(orderMapper::toOrderDto)
+        List<Order> orders = orderRepository.findAllByOrderByCreatedAtDesc();
+        Set<Long> userIds = orders.stream()
+                .map(Order::getUser)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, Set<Long>> reviewedByUser = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            for (Object[] row : reviewRepository.findReviewedProductPairsByUserIds(userIds)) {
+                if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                    Long uId = ((Number) row[0]).longValue();
+                    Long pId = ((Number) row[1]).longValue();
+                    reviewedByUser.computeIfAbsent(uId, k -> new HashSet<>()).add(pId);
+                }
+            }
+        }
+
+        return orders.stream()
+                .map(order -> {
+                    Set<Long> reviewedIds = (order.getUser() != null && order.getUser().getId() != null)
+                            ? reviewedByUser.getOrDefault(order.getUser().getId(), Collections.emptySet())
+                            : Collections.emptySet();
+                    return orderMapper.toOrderDto(order, reviewedIds);
+                })
                 .toList();
     }
 
@@ -277,7 +308,7 @@ public class OrderService {
         } catch (Exception ignored) {
             // Keep order state transition resilient even if a downstream observer fails
         }
-        return orderMapper.toOrderDto(saved);
+        return mapSingleOrder(saved);
     }
 
     public Order resolveOrder(String idOrCode) {
@@ -298,7 +329,14 @@ public class OrderService {
     }
 
     public OrderDtos.OrderResponseDto toOrderDto(Order order) {
-        return orderMapper.toOrderDto(order);
+        return mapSingleOrder(order);
+    }
+
+    private OrderDtos.OrderResponseDto mapSingleOrder(Order order) {
+        Set<Long> reviewedProductIds = (order.getUser() != null && order.getUser().getId() != null)
+                ? new HashSet<>(reviewRepository.findReviewedProductIdsByUserId(order.getUser().getId()))
+                : Collections.emptySet();
+        return orderMapper.toOrderDto(order, reviewedProductIds);
     }
 
     private PaymentMethod parsePaymentMethod(String raw) {

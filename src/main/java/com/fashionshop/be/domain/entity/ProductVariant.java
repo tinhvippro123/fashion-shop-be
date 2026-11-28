@@ -90,14 +90,29 @@ public class ProductVariant extends BaseEntity {
 
     public BigDecimal getEffectivePrice() {
         BigDecimal baseSellingPrice = getBaseSellingPrice();
-        int discountPercent = (this.productColor != null && this.productColor.getProduct() != null)
-                ? this.productColor.getProduct().getDiscountPercent()
-                : 0;
-        if (discountPercent <= 0) {
-            return baseSellingPrice;
+        if (this.productColor != null && this.productColor.getProduct() != null) {
+            return this.productColor.getProduct().applyDiscount(baseSellingPrice);
         }
-        BigDecimal factor = BigDecimal.valueOf(100 - Math.min(discountPercent, 100));
-        return baseSellingPrice.multiply(factor).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+        return baseSellingPrice;
+    }
+
+    public boolean isAvailableForSale() {
+        if (this.productColor != null) {
+            if (!this.productColor.isActive()) {
+                return false;
+            }
+            Product owningProduct = this.productColor.getProduct();
+            if (owningProduct != null && !owningProduct.isActive()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void ensureAvailableForSale() {
+        if (!isAvailableForSale()) {
+            throw new BusinessException(ErrorCode.PRODUCT_STOPPED_BUSINESS);
+        }
     }
 
     void assignToProductColor(ProductColor productColor) {
@@ -150,6 +165,7 @@ public class ProductVariant extends BaseEntity {
     }
 
     public void deductStock(int quantity) {
+        ensureAvailableForSale();
         if (quantity <= 0) {
             throw new BusinessException(ErrorCode.INVALID_QUANTITY);
         }

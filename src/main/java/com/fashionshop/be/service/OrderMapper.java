@@ -5,39 +5,33 @@ import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.dto.OrderDtos;
-import com.fashionshop.be.repository.ProductRepository;
-import com.fashionshop.be.repository.ReviewRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Single Responsibility Mapper:
- * Converts Order domain aggregates into API response DTOs independently of OrderService workflow logic.
+ * Pure Single Responsibility Mapper:
+ * Converts Order domain aggregates into API response DTOs with zero persistence/repository dependencies.
  */
 @Component
-@RequiredArgsConstructor
 public class OrderMapper {
 
-    private final ProductRepository productRepository;
-    private final ReviewRepository reviewRepository;
-
     public OrderDtos.OrderResponseDto toOrderDto(Order order) {
+        return toOrderDto(order, Collections.emptySet());
+    }
+
+    public OrderDtos.OrderResponseDto toOrderDto(Order order, Set<Long> reviewedProductIds) {
         PaymentStatus effectivePaymentStatus = order.getPaymentStatus() != null
                 ? order.getPaymentStatus()
                 : PaymentStatus.UNPAID;
         String paymentLabel = effectivePaymentStatus.formatLabel(order.getPaymentMethod());
 
-        Set<Long> reviewedProductIds = Collections.emptySet();
-        if (order.getUser() != null) {
-            reviewedProductIds = new HashSet<>(reviewRepository.findReviewedProductIdsByUserId(order.getUser().getId()));
-        }
-        final Set<Long> finalReviewedIds = reviewedProductIds;
+        final Set<Long> finalReviewedIds = reviewedProductIds == null
+                ? Collections.emptySet()
+                : reviewedProductIds;
 
         List<OrderDtos.OrderItemDto> items = order.getItems().stream()
                 .map(i -> OrderDtos.OrderItemDto.builder()
@@ -144,9 +138,6 @@ public class OrderMapper {
         if (item.getVariant() != null && item.getVariant().getProductColor() != null
                 && item.getVariant().getProductColor().getProduct() != null) {
             return CatalogMapper.buildProductSlug(item.getVariant().getProductColor().getProduct());
-        }
-        if (item.getProductId() != null) {
-            return productRepository.findById(item.getProductId()).map(CatalogMapper::buildProductSlug).orElse(null);
         }
         return null;
     }
