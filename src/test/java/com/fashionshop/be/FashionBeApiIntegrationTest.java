@@ -176,6 +176,11 @@ class FashionBeApiIntegrationTest {
         assertNotNull(products.get(0).getSlug());
         CatalogDtos.ProductResponseDto publicProdBySlug = catalogService.getProductBySlug(products.get(0).getSlug());
         assertEquals(products.get(0).getId(), publicProdBySlug.getId());
+        assertTrue(publicProdBySlug.getAdminVariants().isEmpty(), "Public product detail must not expose adminVariants");
+        assertEquals(null, publicProdBySlug.getProductColors().get(0).getVariants().get(0).getCostPrice(),
+                "Public product detail must hide internal variant costPrice");
+        assertEquals(null, createdOrder.getItems().get(0).getCostPrice(),
+                "Customer order response must hide internal item costPrice");
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class, () -> catalogService.getProductBySlug(String.valueOf(products.get(0).getId())));
         assertEquals(ErrorCode.INVALID_PRODUCT_SLUG, ex.getErrorCode());
 

@@ -6,7 +6,7 @@ import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
-import com.fashionshop.be.pattern.payment.VnPayGatewayAdapter;
+import com.fashionshop.be.pattern.payment.VnPaySignatureVerifier;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.security.SecurityUtils;
 import lombok.Builder;
@@ -24,16 +24,16 @@ import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 /**
- * Single Responsibility Application Service:
+ * Single Responsibility Application Service (SRP & DIP):
  * Coordinates online payment verification, order state transitions, and Observer event publishing,
- * while delegating VNPay gateway URL construction and HMAC verification to VnPayGatewayAdapter.
+ * while delegating HMAC signature verification through the VnPaySignatureVerifier port.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
 
-    private final VnPayGatewayAdapter vnPayGatewayAdapter;
+    private final VnPaySignatureVerifier vnPaySignatureVerifier;
     private final OrderRepository orderRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecurityUtils securityUtils;
@@ -54,7 +54,7 @@ public class PaymentService {
 
     @Transactional
     public VnPayCallbackResult verifyVnPayCallback(Map<String, String> queryParams) {
-        vnPayGatewayAdapter.verifyCallbackSignature(queryParams);
+        vnPaySignatureVerifier.verifyCallbackSignature(queryParams);
 
         String orderCode = queryParams.get("vnp_TxnRef");
         String responseCode = queryParams.get("vnp_ResponseCode");

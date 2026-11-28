@@ -21,6 +21,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Table(name = "products")
@@ -211,6 +212,18 @@ public class Product extends BaseEntity {
 
     public List<ProductColor> getProductColors() {
         return Collections.unmodifiableList(this.productColors);
+    }
+
+    public Optional<ProductColor> findColorByName(String colorName) {
+        if (colorName == null || colorName.isBlank()) {
+            return Optional.empty();
+        }
+        String target = colorName.trim();
+        return this.productColors.stream()
+                .filter(pc -> pc.getColor() != null
+                        && pc.getColor().getName() != null
+                        && pc.getColor().getName().trim().equalsIgnoreCase(target))
+                .findFirst();
     }
 
     public void addProductColor(ProductColor productColor) {

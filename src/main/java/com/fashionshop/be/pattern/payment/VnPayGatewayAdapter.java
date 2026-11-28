@@ -20,14 +20,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * GoF Adapter Pattern & Single Responsibility (SRP / DIP):
+ * GoF Adapter Pattern & Single Responsibility (SRP / DIP / ISP):
  * Adapts external VNPay query-signing and HMAC-SHA512 verification protocol
- * behind the domain-facing VnPayUrlGenerator port, keeping PaymentService free of gateway wire details.
+ * behind the segregated VnPayUrlGenerator and VnPaySignatureVerifier ports, keeping PaymentService free of gateway wire details.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class VnPayGatewayAdapter implements VnPayUrlGenerator {
+public class VnPayGatewayAdapter implements VnPayUrlGenerator, VnPaySignatureVerifier {
 
     private static final ZoneId VNPAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VNPAY_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
@@ -89,6 +89,7 @@ public class VnPayGatewayAdapter implements VnPayUrlGenerator {
         return vnPayConfig.getVnpPayUrl() + "?" + query;
     }
 
+    @Override
     public void verifyCallbackSignature(Map<String, String> queryParams) {
         String secureHash = queryParams == null ? null : queryParams.get("vnp_SecureHash");
         if (secureHash == null || secureHash.isBlank()) {

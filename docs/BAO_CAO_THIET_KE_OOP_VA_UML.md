@@ -12,9 +12,9 @@
 
 | Tính chất | Cách hiện thực hóa trong mã nguồn `fashion-be` | Lớp / Phương thức tiêu biểu |
 | :--- | :--- | :--- |
-| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **toàn bộ 21/21 thực thể `@Entity`** **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa** — mọi thay đổi trạng thái bắt buộc đi qua phương thức miền.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`.<br>- Mọi thao tác sổ địa chỉ trên toàn hệ thống (`AuthService`, `AccountService`, `AdminCustomerService`) đều đi qua **Aggregate Root `User`**.<br>- Toàn bộ **11/11 REST Controller** nhận dữ liệu đầu vào qua các lớp Request DTO định kiểu chặt chẽ (không dùng `@RequestBody Map` thô). | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductColor.activate()`, `deactivate()`, `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `cancelByCustomer()`, `cancelUnpaidCheckout()`, `ensurePayableBy()`, `verifyTrackingPhone()`, `confirmOnlinePayment()`, `recalculateTotals()`, `OrderItem.releaseReservedStock()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`, `resolvePhase()`<br>- `User.changePasswordHash()`, `addAddress()`, `updateAddress()`, `removeAddress()`, `UserAddress.composeFullAddress()`, `rebalanceDefaultAmong()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()`, `ContactMessage.reply()`, `Banner.updateDetails()`, `Color.updateDetails()`, `Size.updateDetails()` |
+| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **toàn bộ 21/21 thực thể `@Entity`** **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa** — mọi thay đổi trạng thái bắt buộc đi qua phương thức miền.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`.<br>- Mọi thao tác sổ địa chỉ trên toàn hệ thống (`AuthService`, `AccountService`, `AdminCustomerService`) đều đi qua **Aggregate Root `User`**.<br>- Toàn bộ **11/11 REST Controller** dùng Request DTO định kiểu chặt chẽ (không dùng `@RequestBody Map` thô), đồng thời che giấu dữ liệu nội bộ (`costPrice`, `adminVariants`) khỏi DTO phía Storefront/Khách hàng (*Information Hiding*). | - `Product.validateReadyForSale()`, `findColorByName()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductColor.activate()`, `deactivate()`, `findVariantByIdOrSizeName()`, `addUniqueImageUrl()`, `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `cancelByCustomer()`, `cancelUnpaidCheckout()`, `ensurePayableBy()`, `verifyTrackingPhone()`, `confirmOnlinePayment()`, `recalculateTotals()`, `OrderItem.releaseReservedStock()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`, `resolvePhase()`<br>- `User.changePasswordHash()`, `addAddress()`, `updateAddress()`, `removeAddress()`, `UserAddress.composeFullAddress()`, `rebalanceDefaultAmong()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()`, `ContactMessage.reply()`, `Banner.updateDetails()`, `Color.updateDetails()`, `Size.updateDetails()` |
 | **2. Kế thừa (`Inheritance`)** | - Tái sử dụng định danh `id` và dấu vết thời gian (`createdAt`, `updatedAt`, `@PrePersist`, `@PreUpdate`) qua lớp cơ sở trừu tượng `@MappedSuperclass`.<br>- Phân cấp ngoại lệ miền nghiệp vụ kế thừa từ `DomainException` và hoàn toàn độc lập với HTTP/Spring Web. | - `BaseEntity` $\leftarrow$ 21 lớp thực thể (`Product`, `Order`, `User`, `Category`...)<br>- `DomainException` $\leftarrow$ `BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException` |
-| **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo thanh toán, tạo URL VNPay, cấp phát/xác thực OTP, xác thực Google OAuth và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OtpService`, `GoogleTokenVerifier`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
+| **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo thanh toán, tạo URL & xác thực chữ ký VNPay, cấp phát/xác thực OTP, xác thực Google OAuth và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`, `VnPaySignatureVerifier`<br>- `OtpService`, `GoogleTokenVerifier`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
 | **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)`; `AuthService` gọi `otpService.verifyAndConsumeOtp(...)` và `googleTokenVerifier.verifyAndExtractProfile(...)` mà không phụ thuộc cài đặt cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ và hiệu ứng chuyển trạng thái riêng; mỗi hằng của `DiscountType` tự kiểm tra điều kiện biên qua `validateTerms()` và tự định dạng nhãn quyền lợi qua `formatBenefit()`; mỗi trạng thái `PaymentStatus` tự định dạng nhãn hiển thị theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `VnPayGatewayAdapter`, `InMemoryOtpService`, `GoogleJwtPayloadVerifier`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` (`allowedNextStatuses()`, `applyEntryEffects()`)<br>- `DiscountType.PERCENTAGE`, `FIXED_AMOUNT` (`validateTerms()`, `formatBenefit()`)<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
 
 ---
@@ -26,8 +26,8 @@
 | **S — Single Responsibility (SRP)** | Phân tách rạch ròi theo ngữ cảnh nghiệp vụ: `CatalogService` (truy vấn Storefront thuần túy), `AdminManagementService` (Facade quản trị duy nhất cho `AdminController`), `ProductStatsService` (tổng hợp sao đánh giá & sản lượng bán), `CategoryService`, `AttributeService`, `AdminProductService`, `AdminVoucherService`, `AdminCustomerService`, `AuthService`, `OtpService`, `GoogleTokenVerifier`, `OrderService`, `PaymentService`, `VnPayGatewayAdapter` và **2 Pure Mappers** (`CatalogMapper`, `OrderMapper` không phụ thuộc `Repository`). |
 | **O — Open/Closed (OCP)** | `DiscountStrategyFactory` và `PaymentStrategyFactory` tự động nạp `List<...Strategy>` vào `EnumMap`. Quy tắc hợp lệ và định dạng hiển thị theo từng loại khuyến mãi nằm trong hàm đa hình `DiscountType.validateTerms()` và `formatBenefit()`. Thêm loại giảm giá mới hoặc cổng thanh toán mới (ví dụ MoMo) chỉ cần thêm hằng `enum` và 1 lớp `@Component` mới mà không phải sửa `Order`, `OrderService` hay `CatalogMapper`. |
 | **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`, `OtpService`, `GoogleTokenVerifier` đều tuân thủ nghiêm ngặt hợp đồng kiểu cha (không trả về `null` trái quy ước, bảo toàn hậu điều kiện). |
-| **I — Interface Segregation (ISP)** | Các interface nhỏ gọn, chuyên biệt đúng một vai trò: `VnPayUrlGenerator` (1 hàm), `GoogleTokenVerifier` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm), `OtpService` (4 hàm). |
-| **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` phụ thuộc abstraction `VnPayUrlGenerator` (cài đặt bởi `VnPayGatewayAdapter`) thay vì `PaymentService`; `AuthService` phụ thuộc `OtpService` và `GoogleTokenVerifier` thay vì `ConcurrentHashMap` hay thư viện giải mã token cụ thể; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
+| **I — Interface Segregation (ISP)** | Các interface nhỏ gọn, chuyên biệt đúng một vai trò: `VnPayUrlGenerator` (1 hàm tạo URL), `VnPaySignatureVerifier` (1 hàm kiểm chứng HMAC), `GoogleTokenVerifier` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm), `OtpService` (4 hàm). |
+| **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` phụ thuộc abstraction `VnPayUrlGenerator` và `PaymentService` phụ thuộc abstraction `VnPaySignatureVerifier` (cùng được cài đặt bởi `VnPayGatewayAdapter`) thay vì phụ thuộc lớp cụ thể; `AuthService` phụ thuộc `OtpService` và `GoogleTokenVerifier` thay vì `ConcurrentHashMap` hay thư viện giải mã token cụ thể; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
 | **GRASP — Information Expert, Creator, Low Coupling & High Cohesion** | Đối tượng nắm giữ thông tin tự thực hiện phép tính và khởi tạo hợp lệ: `ProductVariant` (tính `effectivePrice`, `importStock` WAC, `deductStock`), `Order` (`generateOrderCode`, `recalculateTotals`, `transitionTo`, `resolveConfirmedAt` / `resolveShippingAt` / `resolveCompletedAt` / `resolveCancelledAt`), `OrderItem` (`totalPrice`, `getTotalCost`, `releaseReservedStock`), `Cart` (`addOrIncreaseVariant`, `getTotalPrice`), `StockImport.createReceipt()`, `Voucher.createCampaign()`, `UserAddress.composeFullAddress()`, `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`. |
 
 ---
@@ -39,8 +39,8 @@
 3. **State Pattern:** Máy trạng thái đơn hàng đa hình trên `OrderStatus` kết hợp capability interface `StateTransitionTarget` khóa kín bên trong `Order`.
 4. **Observer Pattern:** Phát sự kiện bất biến Java `record OrderStatusChangedEvent` tới `NotificationService` (thông báo in-app) và `EmailService` (gửi email hóa đơn bất đồng bộ).
 5. **Composite Pattern:** Thực thể `Category` tự tham chiếu (`parent` – `children`) biểu diễn cây phân loại thời trang đa cấp (`Nam/Nữ` $\rightarrow$ `Áo/Quần/Đầm` $\rightarrow$ `Áo sơ mi/Đầm chữ A...`) kèm kiểm tra chống chu trình.
-6. **Adapter Pattern:** `GoogleJwtPayloadVerifier` chuyển đổi chuỗi JWT Credential từ Google Identity Services sang miền nội bộ `GoogleUserProfile` thông qua cổng `GoogleTokenVerifier`; `VnPayGatewayAdapter` bọc giao thức tạo URL thanh toán và kiểm chứng chữ ký số HMAC-SHA512 của VNPay qua cổng `VnPayUrlGenerator` (tách biệt hoàn toàn khỏi `PaymentService`).
-7. **Builder & Facade Pattern:** `@Builder` kiểm tra bất biến trên toàn bộ 21 thực thể miền; `CatalogService` (Storefront Facade) và `AdminManagementService` (Admin Portal Facade duy nhất đứng trước 9 service quản trị cho `AdminController`) cung cấp giao diện điều phối nhất quán cho tầng Controller.
+6. **Adapter Pattern:** `GoogleJwtPayloadVerifier` chuyển đổi chuỗi JWT Credential từ Google Identity Services sang miền nội bộ `GoogleUserProfile` thông qua cổng `GoogleTokenVerifier`; `VnPayGatewayAdapter` bọc giao thức tạo URL thanh toán và kiểm chứng chữ ký số HMAC-SHA512 của VNPay qua hai cổng phân tách `VnPayUrlGenerator` & `VnPaySignatureVerifier` (tách biệt hoàn toàn khỏi `PaymentService`).
+7. **Builder & Facade Pattern:** `@Builder` kiểm tra bất biến trên toàn bộ 21 thực thể miền; `CatalogService` (Storefront Facade) và `AdminManagementService` (Admin ERP & Bán hàng Facade đứng trước 9 service quản trị lõi cho `AdminController`, tách biệt với các module CMS độc lập như `BannerController`, `ContactController`) cung cấp giao diện điều phối nhất quán cho tầng Controller.
 
 ---
 
@@ -298,6 +298,7 @@ classDiagram
         -List~ProductColor~ productColors
         +addProductColor(ProductColor) void
         +removeProductColor(ProductColor) void
+        +findColorByName(String) Optional~ProductColor~
         +updateBasePrice(BigDecimal) void
         +updateDiscountPercent(int) void
         +validateReadyForSale() void
@@ -313,6 +314,8 @@ classDiagram
         +activate() void
         +deactivate() void
         +replaceImages(List~String~) void
+        +addUniqueImageUrl(String) void
+        +findVariantByIdOrSizeName(Long, String) Optional~ProductVariant~
         +addVariant(ProductVariant) void
         +removeVariant(ProductVariant) void
     }
@@ -541,6 +544,11 @@ classDiagram
         +createVnPayPaymentUrl(Order, String) String
     }
 
+    class VnPaySignatureVerifier {
+        <<interface>>
+        +verifyCallbackSignature(Map) void
+    }
+
     class VnPayGatewayAdapter {
         -VnPayConfig vnPayConfig
         +createVnPayPaymentUrl(Order, String) String
@@ -548,7 +556,7 @@ classDiagram
     }
 
     class PaymentService {
-        -VnPayGatewayAdapter vnPayGatewayAdapter
+        -VnPaySignatureVerifier vnPaySignatureVerifier
         +verifyVnPayCallback(Map) VnPayCallbackResult
         +markDirectPaymentSuccess(String, String, String) VnPayCallbackResult
     }
@@ -611,7 +619,8 @@ classDiagram
     PaymentStrategyFactory o-- "1..*" PaymentStrategy : selects
     VnPayPaymentStrategy --> VnPayUrlGenerator : depends on (DIP)
     VnPayUrlGenerator <|.. VnPayGatewayAdapter : implements
-    PaymentService --> VnPayGatewayAdapter : delegates HMAC check
+    VnPaySignatureVerifier <|.. VnPayGatewayAdapter : implements
+    PaymentService --> VnPaySignatureVerifier : depends on (DIP)
 
     AuthService --> OtpService : depends on (DIP)
     AuthService --> GoogleTokenVerifier : depends on (DIP)

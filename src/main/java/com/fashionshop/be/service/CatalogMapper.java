@@ -100,7 +100,7 @@ public class CatalogMapper {
                                 .id(v.getId())
                                 .sku(v.getSku())
                                 .price(v.getPrice())
-                                .costPrice(v.getCostPrice())
+                                .costPrice(includeAdminPayload ? v.getCostPrice() : null)
                                 .stock(v.getStock())
                                 .size(CatalogDtos.SizeDto.builder()
                                         .id(v.getSize().getId())

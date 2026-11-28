@@ -163,7 +163,7 @@ public class AdminManagementService {
 
     @Transactional(readOnly = true)
     public OrderDtos.OrderResponseDto getAdminOrderDetail(String idOrCode) {
-        return orderService.getOrderByIdOrCode(idOrCode);
+        return orderService.getAdminOrderDetail(idOrCode);
     }
 
     @Transactional

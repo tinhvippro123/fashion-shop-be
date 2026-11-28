@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Table(name = "product_colors")
@@ -77,6 +78,42 @@ public class ProductColor extends BaseEntity {
     public void addImage(ProductImage image) {
         image.assignToProductColor(this);
         this.images.add(image);
+    }
+
+    public void addUniqueImageUrl(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return;
+        }
+        String trimmed = imageUrl.trim();
+        boolean alreadyPresent = this.images.stream()
+                .anyMatch(img -> trimmed.equals(img.getImageUrl()));
+        if (!alreadyPresent) {
+            addImage(ProductImage.builder()
+                    .imageUrl(trimmed)
+                    .displayOrder(this.images.size())
+                    .build());
+        }
+    }
+
+    public Optional<ProductVariant> findVariantByIdOrSizeName(Long variantId, String sizeName) {
+        if (variantId != null) {
+            for (ProductVariant ev : this.variants) {
+                if (variantId.equals(ev.getId())) {
+                    return Optional.of(ev);
+                }
+            }
+        }
+        if (sizeName != null && !sizeName.isBlank()) {
+            String targetSize = sizeName.trim();
+            for (ProductVariant ev : this.variants) {
+                if (ev.getSize() != null
+                        && ev.getSize().getName() != null
+                        && ev.getSize().getName().equalsIgnoreCase(targetSize)) {
+                    return Optional.of(ev);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     public void clearImages() {

@@ -193,7 +193,13 @@ public class OrderService {
                 && !order.getUser().getId().equals(currentUser.getId())) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
-        return mapSingleOrder(order);
+        return mapSingleOrder(order, currentUser.isAdmin());
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDtos.OrderResponseDto getAdminOrderDetail(String idOrCode) {
+        Order order = resolveOrder(idOrCode);
+        return mapSingleOrder(order, true);
     }
 
     @Transactional(readOnly = true)
@@ -252,7 +258,7 @@ public class OrderService {
                     Set<Long> reviewedIds = (order.getUser() != null && order.getUser().getId() != null)
                             ? reviewedByUser.getOrDefault(order.getUser().getId(), Collections.emptySet())
                             : Collections.emptySet();
-                    return orderMapper.toOrderDto(order, reviewedIds);
+                    return orderMapper.toOrderDto(order, reviewedIds, true);
                 })
                 .toList();
     }
@@ -267,10 +273,14 @@ public class OrderService {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);
         }
         order.transitionTo(targetStatus, request.getReason());
-        return persistStateChangeAndNotify(order);
+        return persistStateChangeAndNotify(order, true);
     }
 
     private OrderDtos.OrderResponseDto persistStateChangeAndNotify(Order order) {
+        return persistStateChangeAndNotify(order, false);
+    }
+
+    private OrderDtos.OrderResponseDto persistStateChangeAndNotify(Order order, boolean includeAdminPayload) {
         if (order.getStatus() == OrderStatus.CANCELLED
                 && order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
             voucherRepository.findByCodeIgnoreCase(order.getVoucherCode().trim())
@@ -286,7 +296,7 @@ public class OrderService {
         } catch (Exception ignored) {
             // Keep order state transition resilient even if a downstream observer fails
         }
-        return mapSingleOrder(saved);
+        return mapSingleOrder(saved, includeAdminPayload);
     }
 
     public Order resolveOrder(String idOrCode) {
@@ -311,10 +321,14 @@ public class OrderService {
     }
 
     private OrderDtos.OrderResponseDto mapSingleOrder(Order order) {
+        return mapSingleOrder(order, false);
+    }
+
+    private OrderDtos.OrderResponseDto mapSingleOrder(Order order, boolean includeAdminPayload) {
         Set<Long> reviewedProductIds = (order.getUser() != null && order.getUser().getId() != null)
                 ? new HashSet<>(reviewRepository.findReviewedProductIdsByUserId(order.getUser().getId()))
                 : Collections.emptySet();
-        return orderMapper.toOrderDto(order, reviewedProductIds);
+        return orderMapper.toOrderDto(order, reviewedProductIds, includeAdminPayload);
     }
 
     private PaymentMethod parsePaymentMethod(String raw) {

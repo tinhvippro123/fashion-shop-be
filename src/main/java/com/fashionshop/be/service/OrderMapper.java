@@ -20,10 +20,18 @@ import java.util.Set;
 public class OrderMapper {
 
     public OrderDtos.OrderResponseDto toOrderDto(Order order) {
-        return toOrderDto(order, Collections.emptySet());
+        return toOrderDto(order, Collections.emptySet(), false);
     }
 
     public OrderDtos.OrderResponseDto toOrderDto(Order order, Set<Long> reviewedProductIds) {
+        return toOrderDto(order, reviewedProductIds, false);
+    }
+
+    public OrderDtos.OrderResponseDto toOrderDto(
+            Order order,
+            Set<Long> reviewedProductIds,
+            boolean includeAdminPayload
+    ) {
         PaymentStatus effectivePaymentStatus = order.getPaymentStatus() != null
                 ? order.getPaymentStatus()
                 : PaymentStatus.UNPAID;
@@ -46,7 +54,7 @@ public class OrderMapper {
                         .sizeName(i.getSizeName())
                         .sku(i.getSku())
                         .price(i.getUnitPrice())
-                        .costPrice(i.getCostPrice())
+                        .costPrice(includeAdminPayload ? i.getCostPrice() : null)
                         .quantity(i.getQuantity())
                         .totalPrice(i.getTotalPrice())
                         .isReviewed(i.getProductId() != null && finalReviewedIds.contains(i.getProductId()))

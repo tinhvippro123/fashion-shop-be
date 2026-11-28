@@ -222,14 +222,14 @@ public class CatalogService {
         }
 
         Product product = productOpt.orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return productStatsService.mapSingleProductWithStats(product, true);
+        return productStatsService.mapSingleProductWithStats(product, false);
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.ProductResponseDto getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return productStatsService.mapSingleProductWithStats(product, true);
+        return productStatsService.mapSingleProductWithStats(product, false);
     }
 
     @Transactional(readOnly = true)

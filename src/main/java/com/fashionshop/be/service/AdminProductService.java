@@ -4,7 +4,6 @@ import com.fashionshop.be.domain.entity.Category;
 import com.fashionshop.be.domain.entity.Color;
 import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.ProductColor;
-import com.fashionshop.be.domain.entity.ProductImage;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Size;
 import com.fashionshop.be.domain.entity.StockImport;
@@ -291,7 +290,7 @@ public class AdminProductService {
                 if (specificImgs != null && !specificImgs.isEmpty()) {
                     created.replaceImages(specificImgs);
                 } else if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
-                    created.addImage(ProductImage.builder().imageUrl(vReq.getImage().trim()).displayOrder(0).build());
+                    created.addUniqueImageUrl(vReq.getImage());
                 } else if (!usesColorGalleries) {
                     created.replaceImages(fallbackImages);
                 }
@@ -299,13 +298,7 @@ public class AdminProductService {
                 return created;
             });
 
-            if (vReq.getImage() != null && !vReq.getImage().isBlank()
-                    && pc.getImages().stream().noneMatch(i -> i.getImageUrl().equals(vReq.getImage().trim()))) {
-                pc.addImage(ProductImage.builder()
-                        .imageUrl(vReq.getImage().trim())
-                        .displayOrder(pc.getImages().size())
-                        .build());
-            }
+            pc.addUniqueImageUrl(vReq.getImage());
 
             Size size = attributeService.getOrCreateSize(sizeName);
             String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
@@ -351,11 +344,7 @@ public class AdminProductService {
                 : request.getImages();
         boolean usesColorGalleries = request.getColorImages() != null && !request.getColorImages().isEmpty();
 
-        Map<String, ProductColor> existingColorsByLowerName = new LinkedHashMap<>();
-        for (ProductColor pc : product.getProductColors()) {
-            existingColorsByLowerName.put(pc.getColor().getName().toLowerCase(Locale.ROOT), pc);
-        }
-
+        Map<String, ProductColor> resolvedColorsByKey = new LinkedHashMap<>();
         Set<String> activeColorKeysInRequest = new LinkedHashSet<>();
         Map<String, Set<Long>> keptVariantIdsByColor = new LinkedHashMap<>();
         Set<String> updatedColorImages = new LinkedHashSet<>();
@@ -371,7 +360,10 @@ public class AdminProductService {
             activeColorKeysInRequest.add(colorKey);
             Set<Long> keptIds = keptVariantIdsByColor.computeIfAbsent(colorKey, k -> new HashSet<>());
 
-            ProductColor pc = existingColorsByLowerName.get(colorKey);
+            ProductColor pc = resolvedColorsByKey.get(colorKey);
+            if (pc == null) {
+                pc = product.findColorByName(colorName).orElse(null);
+            }
             if (pc == null) {
                 Color color = attributeService.getOrCreateColor(colorName);
                 pc = ProductColor.builder().color(color).isActive(true).build();
@@ -379,35 +371,30 @@ public class AdminProductService {
                 if (specificImgs != null && !specificImgs.isEmpty()) {
                     pc.replaceImages(specificImgs);
                 } else if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
-                    pc.addImage(ProductImage.builder().imageUrl(vReq.getImage().trim()).displayOrder(0).build());
+                    pc.addUniqueImageUrl(vReq.getImage());
                 } else if (!usesColorGalleries) {
                     pc.replaceImages(fallbackImages);
                 }
                 product.addProductColor(pc);
-                existingColorsByLowerName.put(colorKey, pc);
+                resolvedColorsByKey.put(colorKey, pc);
                 updatedColorImages.add(colorKey);
-            } else if (!updatedColorImages.contains(colorKey)) {
-                updatedColorImages.add(colorKey);
-                pc.activate();
-                List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), colorName);
-                if (specificImgs != null && !specificImgs.isEmpty()) {
-                    pc.replaceImages(specificImgs);
-                } else if (usesColorGalleries && containsColorKeyCaseInsensitive(request.getColorImages(), colorName)) {
-                    pc.clearImages();
-                } else if (!usesColorGalleries && pc.getImages().isEmpty() && !fallbackImages.isEmpty()) {
-                    pc.replaceImages(fallbackImages);
+            } else {
+                resolvedColorsByKey.put(colorKey, pc);
+                if (!updatedColorImages.contains(colorKey)) {
+                    updatedColorImages.add(colorKey);
+                    pc.activate();
+                    List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), colorName);
+                    if (specificImgs != null && !specificImgs.isEmpty()) {
+                        pc.replaceImages(specificImgs);
+                    } else if (usesColorGalleries && containsColorKeyCaseInsensitive(request.getColorImages(), colorName)) {
+                        pc.clearImages();
+                    } else if (!usesColorGalleries && pc.getImages().isEmpty() && !fallbackImages.isEmpty()) {
+                        pc.replaceImages(fallbackImages);
+                    }
                 }
             }
 
-            if (vReq.getImage() != null && !vReq.getImage().isBlank()) {
-                String trimmedImg = vReq.getImage().trim();
-                if (pc.getImages().stream().noneMatch(i -> i.getImageUrl().equals(trimmedImg))) {
-                    pc.addImage(ProductImage.builder()
-                            .imageUrl(trimmedImg)
-                            .displayOrder(pc.getImages().size())
-                            .build());
-                }
-            }
+            pc.addUniqueImageUrl(vReq.getImage());
 
             Size size = attributeService.getOrCreateSize(sizeName);
             String cleanedReqSku = SlugUtils.toSkuCode(vReq.getSku());
@@ -417,23 +404,7 @@ public class AdminProductService {
                     : cleanedReqSku;
             index++;
 
-            ProductVariant matchedVariant = null;
-            if (vReq.getId() != null) {
-                for (ProductVariant ev : pc.getVariants()) {
-                    if (vReq.getId().equals(ev.getId())) {
-                        matchedVariant = ev;
-                        break;
-                    }
-                }
-            }
-            if (matchedVariant == null) {
-                for (ProductVariant ev : pc.getVariants()) {
-                    if (ev.getSize().getName().equalsIgnoreCase(size.getName())) {
-                        matchedVariant = ev;
-                        break;
-                    }
-                }
-            }
+            ProductVariant matchedVariant = pc.findVariantByIdOrSizeName(vReq.getId(), size.getName()).orElse(null);
 
             BigDecimal variantPrice = (vReq.getPrice() == null || vReq.getPrice().compareTo(BigDecimal.ZERO) <= 0)
                     ? effectiveBasePrice

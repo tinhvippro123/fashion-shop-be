@@ -1330,4 +1330,98 @@ class OopDomainAndPatternTest {
                                 "vnp_SecureHash", "deadbeef"
                         ))).getErrorCode());
     }
+
+    @Test
+    void storefrontDtosMustHideInternalCostPriceAndPaymentServiceMustDependOnPortInterface() {
+        Category cat = Category.builder().name("Nữ").slug("nu").isActive(true).build();
+        Product product = Product.builder()
+                .category(cat)
+                .name("Áo Khoác Dạ")
+                .slug("ao-khoac-da")
+                .skuPrefix("AKD-01")
+                .basePrice(new BigDecimal("1800000"))
+                .isActive(true)
+                .build();
+        ProductColor blackColor = ProductColor.builder()
+                .color(Color.builder().name("Đen").hexCode("#111111").build())
+                .isActive(true)
+                .build();
+        blackColor.addImage(ProductImage.builder().imageUrl("/img/akd-black.jpg").displayOrder(0).build());
+        ProductVariant variantM = ProductVariant.builder()
+                .size(Size.builder().name("M").sortOrder(2).build())
+                .sku("AKD-01-DEN-M")
+                .price(new BigDecimal("1800000"))
+                .costPrice(new BigDecimal("950000"))
+                .stock(6)
+                .build();
+        blackColor.addVariant(variantM);
+        product.addProductColor(blackColor);
+
+        com.fashionshop.be.service.CatalogMapper catalogMapper = new com.fashionshop.be.service.CatalogMapper();
+        var publicProductDto = catalogMapper.toProductDto(product, false);
+        assertNull(publicProductDto.getProductColors().get(0).getVariants().get(0).getCostPrice(),
+                "Storefront VariantDto must hide internal ERP costPrice");
+        assertTrue(publicProductDto.getAdminVariants().isEmpty(),
+                "Storefront ProductResponseDto must not expose adminVariants");
+
+        var adminProductDto = catalogMapper.toProductDto(product, true);
+        assertEquals(0, new BigDecimal("950000").compareTo(
+                adminProductDto.getProductColors().get(0).getVariants().get(0).getCostPrice()),
+                "Admin VariantDto must retain costPrice for ERP management");
+        assertEquals(1, adminProductDto.getAdminVariants().size());
+
+        Order order = Order.builder()
+                .orderCode("ORD-HIDE-COST-01")
+                .recipientName("Khách Hàng")
+                .recipientPhone("0901234567")
+                .shippingAddress("Quận 1, TP.HCM")
+                .paymentMethod(PaymentMethod.COD)
+                .build();
+        order.addItem(OrderItem.builder()
+                .variant(variantM)
+                .productId(1L)
+                .productName("Áo Khoác Dạ")
+                .colorName("Đen")
+                .sizeName("M")
+                .sku("AKD-01-DEN-M")
+                .quantity(1)
+                .unitPrice(new BigDecimal("1800000"))
+                .costPrice(new BigDecimal("950000"))
+                .build());
+
+        com.fashionshop.be.service.OrderMapper orderMapper = new com.fashionshop.be.service.OrderMapper();
+        var customerOrderDto = orderMapper.toOrderDto(order);
+        assertNull(customerOrderDto.getItems().get(0).getCostPrice(),
+                "Customer/Guest OrderItemDto must hide internal ERP costPrice");
+        var adminOrderDto = orderMapper.toOrderDto(order, Set.of(), true);
+        assertEquals(0, new BigDecimal("950000").compareTo(adminOrderDto.getItems().get(0).getCostPrice()),
+                "Admin OrderItemDto must expose historical snapshot costPrice");
+
+        // PaymentService must depend on VnPaySignatureVerifier interface port rather than concrete VnPayGatewayAdapter (DIP & ISP)
+        boolean dependsOnConcreteVnPayAdapter = Arrays.stream(com.fashionshop.be.service.PaymentService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.pattern.payment.VnPayGatewayAdapter.class);
+        assertFalse(dependsOnConcreteVnPayAdapter,
+                "PaymentService must depend on VnPaySignatureVerifier abstraction instead of concrete VnPayGatewayAdapter");
+        boolean dependsOnSignatureVerifierPort = Arrays.stream(com.fashionshop.be.service.PaymentService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.pattern.payment.VnPaySignatureVerifier.class);
+        assertTrue(dependsOnSignatureVerifierPort,
+                "PaymentService must inject VnPaySignatureVerifier DIP port");
+        assertTrue(com.fashionshop.be.pattern.payment.VnPaySignatureVerifier.class
+                .isAssignableFrom(com.fashionshop.be.pattern.payment.VnPayGatewayAdapter.class));
+
+        // GRASP Information Expert on Product & ProductColor for variant/color/image lookup and deduplication
+        assertSame(blackColor, product.findColorByName("  đen ").orElse(null));
+        assertTrue(product.findColorByName("Trắng").isEmpty());
+
+        ReflectionTestUtils.setField(variantM, "id", 77L);
+        assertSame(variantM, blackColor.findVariantByIdOrSizeName(77L, "XL").orElse(null));
+        assertSame(variantM, blackColor.findVariantByIdOrSizeName(null, "m").orElse(null));
+        assertTrue(blackColor.findVariantByIdOrSizeName(999L, "XXL").isEmpty());
+
+        blackColor.addUniqueImageUrl(" /img/akd-black.jpg "); // duplicate ignored
+        blackColor.addUniqueImageUrl(" /img/akd-black-2.jpg ");
+        assertEquals(2, blackColor.getImages().size());
+        assertEquals("/img/akd-black-2.jpg", blackColor.getImages().get(1).getImageUrl());
+        assertEquals(1, blackColor.getImages().get(1).getDisplayOrder());
+    }
 }
