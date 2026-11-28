@@ -11,19 +11,30 @@ import java.util.List;
 
 /**
  * Admin Portal Facade (GoF Facade Pattern & SRP):
- * Provides a unified administrative boundary for AdminController while delegating Category,
- * Attribute, Product, Voucher, Customer, and Review responsibilities to dedicated domain services.
+ * Provides a single unified administrative boundary for AdminController while delegating Dashboard Analytics,
+ * Category, Attribute, Product, Stock Import (ERP), Order, Voucher, Customer, and Review responsibilities
+ * to dedicated single-responsibility services.
  */
 @Service
 @RequiredArgsConstructor
 public class AdminManagementService {
 
+    private final AnalyticsService analyticsService;
     private final CategoryService categoryService;
     private final AttributeService attributeService;
     private final AdminProductService adminProductService;
+    private final StockImportService stockImportService;
+    private final OrderService orderService;
     private final AdminVoucherService adminVoucherService;
     private final AdminCustomerService adminCustomerService;
     private final ReviewService reviewService;
+
+    // ================== ANALYTICS & DASHBOARD ==================
+
+    @Transactional(readOnly = true)
+    public AdminDtos.DashboardResponseDto getDashboardAndReports() {
+        return analyticsService.getDashboardAndReports();
+    }
 
     // ================== CATEGORIES & OPTIONS ==================
 
@@ -124,6 +135,40 @@ public class AdminManagementService {
     @Transactional(readOnly = true)
     public List<CatalogDtos.VariantDto> getAllVariantsForImport() {
         return adminProductService.getAllVariantsForImport();
+    }
+
+    // ================== STOCK IMPORTS (NHẬP KHO) ==================
+
+    @Transactional(readOnly = true)
+    public List<AdminDtos.StockImportResponseDto> getAllStockImports() {
+        return stockImportService.getAllStockImports();
+    }
+
+    @Transactional(readOnly = true)
+    public AdminDtos.StockImportResponseDto getStockImportById(Long id) {
+        return stockImportService.getStockImportById(id);
+    }
+
+    @Transactional
+    public AdminDtos.StockImportResponseDto createStockImport(AdminDtos.CreateStockImportRequest request) {
+        return stockImportService.createStockImport(request);
+    }
+
+    // ================== ORDERS ==================
+
+    @Transactional(readOnly = true)
+    public List<OrderDtos.OrderResponseDto> getAllAdminOrders() {
+        return orderService.getAllAdminOrders();
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDtos.OrderResponseDto getAdminOrderDetail(String idOrCode) {
+        return orderService.getOrderByIdOrCode(idOrCode);
+    }
+
+    @Transactional
+    public OrderDtos.OrderResponseDto updateAdminOrderStatus(String idOrCode, OrderDtos.UpdateOrderStatusRequest request) {
+        return orderService.updateAdminOrderStatus(idOrCode, request);
     }
 
     // ================== VOUCHERS ==================

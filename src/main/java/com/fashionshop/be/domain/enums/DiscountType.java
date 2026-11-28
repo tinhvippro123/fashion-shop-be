@@ -4,12 +4,14 @@ import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 
 /**
  * Polymorphic Enum (OCP & Information Expert):
- * Owns the valid-terms invariant per discount type while DiscountStrategy owns discount calculation.
- * Adding a new discount type requires adding an enum constant and a @Component DiscountStrategy implementation
- * without conditional branching in Voucher or service code.
+ * Owns the valid-terms invariant and display benefit formatting per discount type,
+ * while DiscountStrategy owns runtime discount calculation.
  */
 public enum DiscountType {
     PERCENTAGE {
@@ -24,6 +26,16 @@ public enum DiscountType {
                 throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
             }
         }
+
+        @Override
+        public String formatBenefit(BigDecimal discountValue, BigDecimal maxDiscountAmount) {
+            BigDecimal safeValue = discountValue == null ? BigDecimal.ZERO : discountValue;
+            String summary = safeValue.stripTrailingZeros().toPlainString() + "%";
+            if (maxDiscountAmount != null) {
+                return summary + " (Tối đa " + formatCurrencyVnd(maxDiscountAmount) + ")";
+            }
+            return summary;
+        }
     },
     FIXED_AMOUNT {
         @Override
@@ -34,9 +46,26 @@ public enum DiscountType {
                 throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
             }
         }
+
+        @Override
+        public String formatBenefit(BigDecimal discountValue, BigDecimal maxDiscountAmount) {
+            return formatCurrencyVnd(discountValue);
+        }
     };
 
     public abstract void validateTerms(BigDecimal discountValue, BigDecimal maxDiscountAmount);
+
+    public abstract String formatBenefit(BigDecimal discountValue, BigDecimal maxDiscountAmount);
+
+    private static String formatCurrencyVnd(BigDecimal amount) {
+        if (amount == null) {
+            return "0 ₫";
+        }
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.forLanguageTag("vi-VN"));
+        symbols.setGroupingSeparator('.');
+        DecimalFormat df = new DecimalFormat("#,###", symbols);
+        return df.format(amount) + " ₫";
+    }
 
     private static final class Limits {
         static final BigDecimal MIN_VND = new BigDecimal("1000");

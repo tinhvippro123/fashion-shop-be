@@ -260,10 +260,10 @@ public class CatalogMapper {
             case RUNNING -> "Đang diễn ra";
         };
 
-        String formattedDiscount = v.getDiscountType().name().equals("PERCENTAGE")
-                ? v.getDiscountValue().stripTrailingZeros().toPlainString() + "%"
-                  + (v.getMaxDiscountAmount() != null ? " (Tối đa " + SlugUtils.formatVnd(v.getMaxDiscountAmount()) + ")" : "")
-                : SlugUtils.formatVnd(v.getDiscountValue());
+        String formattedDiscount = v.getDiscountType().formatBenefit(
+                v.getDiscountValue(),
+                v.getMaxDiscountAmount()
+        );
 
         String qty = v.getUsageLimit() == null
                 ? v.getUsedCount() + " / ∞"

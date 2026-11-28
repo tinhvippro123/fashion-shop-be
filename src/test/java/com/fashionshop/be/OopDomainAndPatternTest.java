@@ -1243,4 +1243,91 @@ class OopDomainAndPatternTest {
             }
         }
     }
+
+    @Test
+    void unifiedAdminFacadePolymorphicDiscountBenefitOrderTimestampExpertAndVnPayAdapterMustHold() {
+        // 1. Unified GoF Facade: AdminController must depend exclusively on AdminManagementService
+        java.lang.reflect.Field[] adminControllerFields = com.fashionshop.be.controller.AdminController.class.getDeclaredFields();
+        assertEquals(1, adminControllerFields.length,
+                "AdminController must depend solely on AdminManagementService Facade");
+        assertEquals(com.fashionshop.be.service.AdminManagementService.class, adminControllerFields[0].getType());
+
+        // 2. Polymorphic DiscountType.formatBenefit() (OCP & Information Expert)
+        assertEquals("10% (Tối đa 150.000 ₫)",
+                DiscountType.PERCENTAGE.formatBenefit(new BigDecimal("10.00"), new BigDecimal("150000")));
+        assertEquals("15%",
+                DiscountType.PERCENTAGE.formatBenefit(new BigDecimal("15"), null));
+        assertEquals("50.000 ₫",
+                DiscountType.FIXED_AMOUNT.formatBenefit(new BigDecimal("50000"), null));
+
+        // 3. GRASP Information Expert on Order: effective milestone timestamps resolved inside Order
+        LocalDateTime createdTime = LocalDateTime.of(2026, 11, 20, 9, 0);
+        LocalDateTime updatedTime = LocalDateTime.of(2026, 11, 21, 15, 30);
+
+        Order pendingOrder = Order.builder()
+                .orderCode("ORD-TS-PENDING")
+                .recipientName("A")
+                .recipientPhone("0901234567")
+                .shippingAddress("HCM")
+                .status(OrderStatus.PENDING)
+                .build();
+        ReflectionTestUtils.setField(pendingOrder, "createdAt", createdTime);
+        ReflectionTestUtils.setField(pendingOrder, "updatedAt", updatedTime);
+        assertNull(pendingOrder.resolveConfirmedAt());
+        assertNull(pendingOrder.resolveShippingAt());
+        assertNull(pendingOrder.resolveCompletedAt());
+        assertNull(pendingOrder.resolveCancelledAt());
+
+        Order legacyCompletedOrder = Order.builder()
+                .orderCode("ORD-TS-COMPLETED")
+                .recipientName("B")
+                .recipientPhone("0901234567")
+                .shippingAddress("HN")
+                .status(OrderStatus.COMPLETED)
+                .build();
+        ReflectionTestUtils.setField(legacyCompletedOrder, "createdAt", createdTime);
+        ReflectionTestUtils.setField(legacyCompletedOrder, "updatedAt", updatedTime);
+        assertEquals(createdTime, legacyCompletedOrder.resolveConfirmedAt());
+        assertEquals(updatedTime, legacyCompletedOrder.resolveShippingAt());
+        assertEquals(updatedTime, legacyCompletedOrder.resolveCompletedAt());
+        assertNull(legacyCompletedOrder.resolveCancelledAt());
+
+        // 4. Adapter Pattern & SRP: VnPayGatewayAdapter owns VNPay URL generation & HMAC verification, decoupled from PaymentService
+        assertFalse(com.fashionshop.be.pattern.payment.VnPayUrlGenerator.class
+                        .isAssignableFrom(com.fashionshop.be.service.PaymentService.class),
+                "PaymentService must delegate gateway protocol details to VnPayGatewayAdapter instead of implementing VnPayUrlGenerator");
+
+        com.fashionshop.be.config.VnPayConfig vnPayConfig = new com.fashionshop.be.config.VnPayConfig();
+        ReflectionTestUtils.setField(vnPayConfig, "vnpPayUrl", "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html");
+        ReflectionTestUtils.setField(vnPayConfig, "vnpReturnUrl", "http://localhost:3000/vnpay-return");
+        ReflectionTestUtils.setField(vnPayConfig, "vnpTmnCode", "2RPFNCWG");
+        ReflectionTestUtils.setField(vnPayConfig, "vnpHashSecret", "GQZPEBYVQBQQHDNXTLMGMNPNECJWJING");
+
+        com.fashionshop.be.pattern.payment.VnPayGatewayAdapter adapter =
+                new com.fashionshop.be.pattern.payment.VnPayGatewayAdapter(vnPayConfig);
+
+        Order vnpOrder = Order.builder()
+                .orderCode("ORD-VNP-ADAPTER-01")
+                .recipientName("Khách VNPay")
+                .recipientPhone("0901234567")
+                .shippingAddress("Quận 1")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .totalAmount(new BigDecimal("650000"))
+                .build();
+        String paymentUrl = adapter.createVnPayPaymentUrl(vnpOrder, "127.0.0.1");
+        assertTrue(paymentUrl.startsWith("https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?"));
+        assertTrue(paymentUrl.contains("vnp_TxnRef=ORD-VNP-ADAPTER-01"));
+        assertTrue(paymentUrl.contains("vnp_SecureHash="));
+
+        assertEquals(ErrorCode.VNPAY_SIGNATURE_MISSING,
+                assertThrows(BusinessException.class,
+                        () -> adapter.verifyCallbackSignature(java.util.Map.of("vnp_TxnRef", "ORD-VNP-ADAPTER-01"))).getErrorCode());
+
+        assertEquals(ErrorCode.VNPAY_SIGNATURE_INVALID,
+                assertThrows(BusinessException.class,
+                        () -> adapter.verifyCallbackSignature(java.util.Map.of(
+                                "vnp_TxnRef", "ORD-VNP-ADAPTER-01",
+                                "vnp_SecureHash", "deadbeef"
+                        ))).getErrorCode());
+    }
 }

@@ -5,9 +5,6 @@ import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
 import com.fashionshop.be.service.AdminManagementService;
-import com.fashionshop.be.service.AnalyticsService;
-import com.fashionshop.be.service.OrderService;
-import com.fashionshop.be.service.StockImportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,16 +23,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AdminController {
 
-    private final AnalyticsService analyticsService;
-    private final StockImportService stockImportService;
-    private final OrderService orderService;
     private final AdminManagementService adminManagementService;
 
     // ================== ANALYTICS & DASHBOARD ==================
 
     @GetMapping("/dashboard")
     public ApiResponse<AdminDtos.DashboardResponseDto> getDashboard() {
-        return ApiResponse.ok(analyticsService.getDashboardAndReports());
+        return ApiResponse.ok(adminManagementService.getDashboardAndReports());
     }
 
     // ================== CATEGORIES & OPTIONS ==================
@@ -157,12 +151,12 @@ public class AdminController {
 
     @GetMapping("/stock-imports")
     public ApiResponse<List<AdminDtos.StockImportResponseDto>> getStockImports() {
-        return ApiResponse.ok(stockImportService.getAllStockImports());
+        return ApiResponse.ok(adminManagementService.getAllStockImports());
     }
 
     @GetMapping("/stock-imports/{id}")
     public ApiResponse<AdminDtos.StockImportResponseDto> getStockImportDetail(@PathVariable Long id) {
-        return ApiResponse.ok(stockImportService.getStockImportById(id));
+        return ApiResponse.ok(adminManagementService.getStockImportById(id));
     }
 
     @PostMapping("/stock-imports")
@@ -170,19 +164,19 @@ public class AdminController {
             @Valid @RequestBody AdminDtos.CreateStockImportRequest request
     ) {
         return ApiResponse.ok("Tạo phiếu nhập kho và cập nhật tồn kho thành công",
-                stockImportService.createStockImport(request));
+                adminManagementService.createStockImport(request));
     }
 
     // ================== ORDERS ==================
 
     @GetMapping("/orders")
     public ApiResponse<List<OrderDtos.OrderResponseDto>> getOrders() {
-        return ApiResponse.ok(orderService.getAllAdminOrders());
+        return ApiResponse.ok(adminManagementService.getAllAdminOrders());
     }
 
     @GetMapping("/orders/{idOrCode}")
     public ApiResponse<OrderDtos.OrderResponseDto> getOrderDetail(@PathVariable String idOrCode) {
-        return ApiResponse.ok(orderService.getOrderByIdOrCode(idOrCode));
+        return ApiResponse.ok(adminManagementService.getAdminOrderDetail(idOrCode));
     }
 
     @PutMapping("/orders/{idOrCode}/status")
@@ -191,7 +185,7 @@ public class AdminController {
             @Valid @RequestBody OrderDtos.UpdateOrderStatusRequest request
     ) {
         return ApiResponse.ok("Cập nhật trạng thái đơn hàng thành công",
-                orderService.updateAdminOrderStatus(idOrCode, request));
+                adminManagementService.updateAdminOrderStatus(idOrCode, request));
     }
 
     // ================== VOUCHERS ==================

@@ -259,6 +259,50 @@ public class Order extends BaseEntity {
         }
     }
 
+    public LocalDateTime resolveConfirmedAt() {
+        if (this.confirmedAt != null) {
+            return this.confirmedAt;
+        }
+        if (this.status == OrderStatus.PROCESSING
+                || this.status == OrderStatus.SHIPPING
+                || this.status == OrderStatus.COMPLETED) {
+            return (this.status == OrderStatus.PROCESSING && getUpdatedAt() != null)
+                    ? getUpdatedAt()
+                    : getCreatedAt();
+        }
+        return null;
+    }
+
+    public LocalDateTime resolveShippingAt() {
+        if (this.shippingAt != null) {
+            return this.shippingAt;
+        }
+        if (this.status == OrderStatus.SHIPPING || this.status == OrderStatus.COMPLETED) {
+            return getUpdatedAt() != null ? getUpdatedAt() : getCreatedAt();
+        }
+        return null;
+    }
+
+    public LocalDateTime resolveCompletedAt() {
+        if (this.completedAt != null) {
+            return this.completedAt;
+        }
+        if (this.status == OrderStatus.COMPLETED) {
+            return getUpdatedAt() != null ? getUpdatedAt() : getCreatedAt();
+        }
+        return null;
+    }
+
+    public LocalDateTime resolveCancelledAt() {
+        if (this.cancelledAt != null) {
+            return this.cancelledAt;
+        }
+        if (this.status == OrderStatus.CANCELLED) {
+            return getUpdatedAt() != null ? getUpdatedAt() : getCreatedAt();
+        }
+        return null;
+    }
+
     public void transitionTo(OrderStatus nextStatus, String reason) {
         if (!this.status.canTransitionTo(nextStatus)) {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);

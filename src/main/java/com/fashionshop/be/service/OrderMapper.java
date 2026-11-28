@@ -2,12 +2,12 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
-import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.dto.OrderDtos;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -63,25 +63,10 @@ public class OrderMapper {
                         .build())
                         : List.of();
 
-        String confirmedAt = order.getConfirmedAt() != null ? SlugUtils.formatDateTime(order.getConfirmedAt()) : null;
-        String shippingAt = order.getShippingAt() != null ? SlugUtils.formatDateTime(order.getShippingAt()) : null;
-        String completedAt = order.getCompletedAt() != null ? SlugUtils.formatDateTime(order.getCompletedAt()) : null;
-        String cancelledAt = order.getCancelledAt() != null ? SlugUtils.formatDateTime(order.getCancelledAt()) : null;
-
-        if (confirmedAt == null && (order.getStatus() == OrderStatus.PROCESSING || order.getStatus() == OrderStatus.SHIPPING || order.getStatus() == OrderStatus.COMPLETED)) {
-            confirmedAt = (order.getStatus() == OrderStatus.PROCESSING && order.getUpdatedAt() != null)
-                    ? SlugUtils.formatDateTime(order.getUpdatedAt())
-                    : SlugUtils.formatDateTime(order.getCreatedAt());
-        }
-        if (shippingAt == null && (order.getStatus() == OrderStatus.SHIPPING || order.getStatus() == OrderStatus.COMPLETED)) {
-            shippingAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
-        if (completedAt == null && order.getStatus() == OrderStatus.COMPLETED) {
-            completedAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
-        if (cancelledAt == null && order.getStatus() == OrderStatus.CANCELLED) {
-            cancelledAt = SlugUtils.formatDateTime(order.getUpdatedAt() != null ? order.getUpdatedAt() : order.getCreatedAt());
-        }
+        String confirmedAt = formatNullableDateTime(order.resolveConfirmedAt());
+        String shippingAt = formatNullableDateTime(order.resolveShippingAt());
+        String completedAt = formatNullableDateTime(order.resolveCompletedAt());
+        String cancelledAt = formatNullableDateTime(order.resolveCancelledAt());
 
         String resolvedEmail = order.getRecipientEmail();
         if (resolvedEmail == null && order.getUser() != null) {
@@ -129,6 +114,10 @@ public class OrderMapper {
                         .code("LX" + String.format("%06d", order.getId() == null ? 1 : order.getId()))
                         .build())
                 .build();
+    }
+
+    private String formatNullableDateTime(LocalDateTime dt) {
+        return dt != null ? SlugUtils.formatDateTime(dt) : null;
     }
 
     private String resolveProductSlug(OrderItem item) {
