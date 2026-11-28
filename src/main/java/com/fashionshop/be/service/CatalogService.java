@@ -222,14 +222,14 @@ public class CatalogService {
         }
 
         Product product = productOpt.orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return catalogMapper.toProductDto(product, true);
+        return adminProductService.mapSingleProductWithStats(product, true);
     }
 
     @Transactional(readOnly = true)
     public CatalogDtos.ProductResponseDto getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.PRODUCT_NOT_FOUND));
-        return catalogMapper.toProductDto(product, true);
+        return adminProductService.mapSingleProductWithStats(product, true);
     }
 
     @Transactional(readOnly = true)
@@ -366,7 +366,7 @@ public class CatalogService {
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload) {
-        return catalogMapper.toProductDto(p, includeAdminPayload);
+        return adminProductService.mapSingleProductWithStats(p, includeAdminPayload);
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload, double avgRating, int reviewCount, int soldCount) {

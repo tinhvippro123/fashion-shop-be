@@ -111,4 +111,70 @@ public class AddressSyncTest {
         assertTrue(after.get(0).isDefault());
         assertEquals("128 Trần Phú, Phường 4, Quận 5, TP. Hồ Chí Minh", after.get(0).getFullAddress());
     }
+
+    @Test
+    void testAddressCrudThroughUserAggregateMaintainsSingleDefaultInvariant() {
+        User user = userRepository.save(User.builder()
+                .email("aggregate_addr_test@luxe.vn")
+                .passwordHash("hash")
+                .fullName("Lê Thanh Tùng")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user.getEmail(), null,
+                        List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+        );
+
+        AuthDtos.AddressDto first = accountService.addAddress(new AuthDtos.AddressUpsertRequest(
+                "Lê Thanh Tùng",
+                "0911222333",
+                "TP. Hồ Chí Minh",
+                "Quận 1",
+                "Phường Bến Nghé",
+                "10 Đồng Khởi",
+                null,
+                false
+        ));
+        assertTrue(first.isDefault(), "First address must automatically become default");
+
+        AuthDtos.AddressDto second = accountService.addAddress(new AuthDtos.AddressUpsertRequest(
+                "Lê Thanh Tùng Cơ quan",
+                "0911222333",
+                "TP. Hồ Chí Minh",
+                "Quận 3",
+                "Phường Võ Thị Sáu",
+                "200 Pasteur",
+                null,
+                true
+        ));
+        assertTrue(second.isDefault());
+
+        List<AuthDtos.AddressDto> afterAdd = accountService.getMyAddresses();
+        assertEquals(2, afterAdd.size());
+        assertEquals(1, afterAdd.stream().filter(AuthDtos.AddressDto::isDefault).count());
+
+        // Unchecking default on second must promote first back to default
+        AuthDtos.AddressDto updatedSecond = accountService.updateAddress(second.getId(), new AuthDtos.AddressUpsertRequest(
+                "Lê Thanh Tùng Chi nhánh",
+                "0911222333",
+                "TP. Hồ Chí Minh",
+                "Quận 3",
+                "Phường Võ Thị Sáu",
+                "202 Pasteur",
+                null,
+                false
+        ));
+        assertFalse(updatedSecond.isDefault());
+
+        // Deleting default address (first) must promote remaining address (second) to default
+        accountService.deleteAddress(first.getId());
+        List<AuthDtos.AddressDto> remaining = accountService.getMyAddresses();
+        assertEquals(1, remaining.size());
+        assertTrue(remaining.get(0).isDefault());
+        assertEquals(second.getId(), remaining.get(0).getId());
+
+        SecurityContextHolder.clearContext();
+    }
 }

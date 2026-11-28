@@ -9,6 +9,7 @@ import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.pattern.payment.VnPayUrlGenerator;
 import com.fashionshop.be.repository.OrderRepository;
+import com.fashionshop.be.security.SecurityUtils;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ public class PaymentService implements VnPayUrlGenerator {
     private final VnPayConfig vnPayConfig;
     private final OrderRepository orderRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final SecurityUtils securityUtils;
 
     @Data
     @Builder
@@ -176,14 +178,19 @@ public class PaymentService implements VnPayUrlGenerator {
                 .build();
     }
 
+    /**
+     * In-app VNPay sandbox simulation endpoint handler.
+     * Guarded by order ownership/phone verification and domain payment state checks.
+     */
     @Transactional
-    public VnPayCallbackResult markDirectPaymentSuccess(String orderCode, String bankCode) {
+    public VnPayCallbackResult markDirectPaymentSuccess(String orderCode, String bankCode, String phone) {
         if (orderCode == null || orderCode.isBlank()) {
             throw new BusinessException(ErrorCode.ORDER_CODE_EMPTY);
         }
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
+        order.ensurePayableBy(securityUtils.getCurrentUserOptional().orElse(null), phone);
         Order saved = confirmPaymentAndPublishIfTransitioned(order);
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");

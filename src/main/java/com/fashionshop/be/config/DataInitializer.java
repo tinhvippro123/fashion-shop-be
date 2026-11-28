@@ -36,7 +36,6 @@ import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.repository.ReviewRepository;
 import com.fashionshop.be.repository.SizeRepository;
 import com.fashionshop.be.repository.StockImportRepository;
-import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.VoucherRepository;
 import com.fashionshop.be.repository.WishlistRepository;
@@ -69,7 +68,6 @@ import java.util.Set;
 public class DataInitializer implements CommandLineRunner {
 
     private final UserRepository userRepository;
-    private final UserAddressRepository userAddressRepository;
     private final CategoryRepository categoryRepository;
     private final ColorRepository colorRepository;
     private final SizeRepository sizeRepository;
@@ -139,7 +137,7 @@ public class DataInitializer implements CommandLineRunner {
                 .status(UserStatus.ACTIVE)
                 .build());
 
-        userAddressRepository.save(UserAddress.builder()
+        customer1.addAddress(UserAddress.builder()
                 .user(customer1)
                 .recipientName("Nguyễn Minh Anh")
                 .phone("0901234567")
@@ -150,8 +148,9 @@ public class DataInitializer implements CommandLineRunner {
                 .fullAddress("68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh")
                 .isDefault(true)
                 .build());
+        userRepository.save(customer1);
 
-        userAddressRepository.save(UserAddress.builder()
+        customer2.addAddress(UserAddress.builder()
                 .user(customer2)
                 .recipientName("Trần Thị Bảo Ngọc")
                 .phone("0912345678")
@@ -162,6 +161,7 @@ public class DataInitializer implements CommandLineRunner {
                 .fullAddress("25 Tràng Tiền, Phường Tràng Tiền, Quận Hoàn Kiếm, Thành phố Hà Nội")
                 .isDefault(true)
                 .build());
+        userRepository.save(customer2);
 
         // 2. Seed Categories (Hierarchy 3 Cấp: Root (Nam/Nữ) -> Level 2 (Áo, Quần, Đầm, Chân váy) -> Level 3 (Chi tiết theo LUXE))
         // --- LEVEL 1: ROOT ---
@@ -461,7 +461,6 @@ public class DataInitializer implements CommandLineRunner {
         try {
             jdbcTemplate.update("UPDATE users SET gender = 'FEMALE' WHERE gender IS NULL");
             jdbcTemplate.update("UPDATE users SET date_of_birth = DATE '2000-08-15' WHERE date_of_birth IS NULL");
-            jdbcTemplate.execute("DROP TABLE IF EXISTS contact_messages");
             jdbcTemplate.update("UPDATE banners SET title = 'ĐẦM' WHERE title = 'ĐẦM & CHÂN VÁY'");
             jdbcTemplate.update("UPDATE banners SET title = 'ÁO NAM' WHERE title = 'ÁO POLO & SƠ MI NAM'");
             jdbcTemplate.update("UPDATE banners SET title = 'SẢN PHẨM SALE' WHERE title = 'ƯU ĐÃI ĐẶC BIỆT'");
@@ -578,42 +577,10 @@ public class DataInitializer implements CommandLineRunner {
                     continue;
                 }
 
-                List<UserAddress> existingAddresses = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-                String normalizedTarget = AddressUtils.normalize(shippingAddr);
-
-                boolean alreadyExists = existingAddresses.stream().anyMatch(a ->
-                        a.getFullAddress() != null && AddressUtils.normalize(a.getFullAddress()).equals(normalizedTarget)
-                );
-
-                if (!alreadyExists) {
-                    AddressUtils.ParsedAddress parsed = AddressUtils.parseAddress(shippingAddr);
-                    String recipientName = (order.getRecipientName() != null && !order.getRecipientName().isBlank())
-                            ? order.getRecipientName().trim()
-                            : (user.getFullName() != null && !user.getFullName().isBlank() ? user.getFullName() : "Khách hàng");
-                    String phone = (order.getRecipientPhone() != null && !order.getRecipientPhone().isBlank())
-                            ? order.getRecipientPhone().trim()
-                            : (user.getPhone() != null && !user.getPhone().isBlank() ? user.getPhone() : "0900000000");
-
-                    boolean isDefault = existingAddresses.isEmpty();
-                    UserAddress newAddress = UserAddress.builder()
-                            .user(user)
-                            .recipientName(recipientName)
-                            .phone(phone)
-                            .province(parsed.getProvince())
-                            .district(parsed.getDistrict())
-                            .ward(parsed.getWard())
-                            .streetAddress(parsed.getStreetAddress())
-                            .fullAddress(parsed.getFullAddress())
-                            .isDefault(isDefault)
-                            .build();
-
-                    userAddressRepository.save(newAddress);
+                if (AddressUtils.syncShippingAddressToUser(user, order.getRecipientName(), order.getRecipientPhone(), shippingAddr)) {
+                    userRepository.save(user);
                     count++;
-                    log.info("Synced address from order {} for user {}: {}", order.getOrderCode(), user.getEmail(), parsed.getFullAddress());
-
-                    if (user.fillPhoneIfAbsent(phone)) {
-                        userRepository.save(user);
-                    }
+                    log.info("Synced address from order {} for user {}", order.getOrderCode(), user.getEmail());
                 }
             }
             if (count > 0) {

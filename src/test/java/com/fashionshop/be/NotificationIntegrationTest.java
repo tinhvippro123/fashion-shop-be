@@ -15,13 +15,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -124,10 +130,66 @@ public class NotificationIntegrationTest {
         assertEquals(0, notificationService.getUnreadCount(user));
 
         // Confirming online payment transitions PENDING -> PROCESSING and must notify observers
-        paymentService.markDirectPaymentSuccess(orderCode, "NCB");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(email, null, List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+        );
+        try {
+            paymentService.markDirectPaymentSuccess(orderCode, "NCB", null);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
 
         assertEquals(1, notificationService.getUnreadCount(user));
         var recent = notificationService.getRecentNotifications(user, 5);
         assertTrue(recent.stream().anyMatch(n -> orderCode.equals(n.getOrderCode())));
+    }
+
+    @Test
+    @Transactional
+    void markSingleNotificationAsReadShouldDelegateToDomainEntityAndEnforceOwnership() {
+        User owner = userRepository.save(User.builder()
+                .email("notif_single_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
+                .passwordHash("password123")
+                .fullName("Owner User")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+        User stranger = userRepository.save(User.builder()
+                .email("notif_stranger_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
+                .passwordHash("password123")
+                .fullName("Stranger User")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+
+        Order order = orderRepository.save(Order.builder()
+                .orderCode("ORD-SINGLE-" + System.currentTimeMillis())
+                .user(owner)
+                .status(OrderStatus.PENDING)
+                .paymentMethod(PaymentMethod.COD)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .recipientName("Owner User")
+                .recipientPhone("0911222333")
+                .recipientEmail(owner.getEmail())
+                .shippingAddress("123 Lê Lợi")
+                .subtotal(new BigDecimal("400000"))
+                .shippingFee(new BigDecimal("30000"))
+                .totalAmount(new BigDecimal("430000"))
+                .build());
+
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.PROCESSING));
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(order, OrderStatus.SHIPPING));
+        assertEquals(2, notificationService.getUnreadCount(owner));
+
+        var list = notificationService.getRecentNotifications(owner, 10);
+        Long targetId = list.get(0).getId();
+
+        assertThrows(com.fashionshop.be.exception.ForbiddenException.class,
+                () -> notificationService.markAsRead(stranger, targetId));
+
+        var updatedDto = notificationService.markAsRead(owner, targetId);
+        assertTrue(updatedDto.isRead());
+        assertNotNull(updatedDto.getReadAt());
+        assertEquals(1, notificationService.getUnreadCount(owner));
     }
 }

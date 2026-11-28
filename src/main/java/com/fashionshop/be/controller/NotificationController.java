@@ -33,6 +33,12 @@ public class NotificationController {
         return ApiResponse.ok(notificationService.getRecentNotifications(user, Math.min(limit, 50)));
     }
 
+    @PutMapping("/{id}/read")
+    public ApiResponse<NotificationDtos.NotificationResponseDto> markOneAsRead(@PathVariable Long id) {
+        User user = securityUtils.getCurrentUserRequired();
+        return ApiResponse.ok(notificationService.markAsRead(user, id));
+    }
+
     @PutMapping("/mark-read")
     public ApiResponse<Void> markAllAsRead() {
         securityUtils.getCurrentUserOptional().ifPresent(notificationService::markAllAsRead);

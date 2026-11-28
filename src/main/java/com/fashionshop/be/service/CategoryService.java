@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Single Responsibility Service:
@@ -28,18 +30,20 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.CategoryDto> getCategoryTree() {
+        Map<Long, Long> directCounts = loadDirectProductCounts();
         return categoryRepository.findByParentIsNullOrderByIdAsc()
                 .stream()
                 .filter(Category::isActive)
-                .map(catalogMapper::toCategoryTreeDto)
+                .map(c -> catalogMapper.toCategoryTreeDto(c, directCounts))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.CategoryDto> getAllCategoriesFlat() {
+        Map<Long, Long> directCounts = loadDirectProductCounts();
         return categoryRepository.findAllByOrderByIdAsc()
                 .stream()
-                .map(catalogMapper::toCategoryFlatDto)
+                .map(c -> catalogMapper.toCategoryFlatDto(c, directCounts))
                 .toList();
     }
 
@@ -63,7 +67,7 @@ public class CategoryService {
                 .isActive(request.getIsActive() == null || request.getIsActive())
                 .build();
         Category saved = categoryRepository.save(category);
-        return catalogMapper.toCategoryTreeDto(saved);
+        return catalogMapper.toCategoryTreeDto(saved, loadDirectProductCounts());
     }
 
     @Transactional
@@ -81,7 +85,18 @@ public class CategoryService {
         } else {
             category.assignParent(null);
         }
-        return catalogMapper.toCategoryTreeDto(categoryRepository.save(category));
+        Category saved = categoryRepository.save(category);
+        return catalogMapper.toCategoryTreeDto(saved, loadDirectProductCounts());
+    }
+
+    private Map<Long, Long> loadDirectProductCounts() {
+        return productRepository.countProductsGroupedByCategoryId().stream()
+                .filter(row -> row != null && row.length >= 2 && row[0] != null && row[1] != null)
+                .collect(Collectors.toMap(
+                        row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).longValue(),
+                        (a, b) -> a
+                ));
     }
 
     @Transactional

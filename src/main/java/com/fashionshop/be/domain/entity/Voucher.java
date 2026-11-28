@@ -1,6 +1,7 @@
 package com.fashionshop.be.domain.entity;
 
 import com.fashionshop.be.domain.enums.DiscountType;
+import com.fashionshop.be.domain.enums.VoucherPhase;
 import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
@@ -23,10 +24,6 @@ import java.util.Locale;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Voucher extends BaseEntity {
-
-    private static final BigDecimal MIN_VND_DISCOUNT = new BigDecimal("1000");
-    private static final BigDecimal MAX_VND_DISCOUNT = new BigDecimal("50000000");
-    private static final BigDecimal MAX_PERCENTAGE = new BigDecimal("100");
 
     @Column(nullable = false, unique = true, length = 50)
     private String code;
@@ -107,10 +104,8 @@ public class Voucher extends BaseEntity {
         if (discountValue != null && discountValue.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
         }
-        if (discountType == DiscountType.PERCENTAGE
-                && discountValue != null
-                && discountValue.compareTo(new BigDecimal("100")) > 0) {
-            throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
+        if (discountType != null && discountValue != null && discountValue.signum() > 0) {
+            discountType.validateTerms(discountValue, maxDiscountAmount);
         }
         if (minOrderValue != null && minOrderValue.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
@@ -135,20 +130,7 @@ public class Voucher extends BaseEntity {
             throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
         }
         validateVoucherInvariants(discountType, discountValue, minOrderValue, maxDiscountAmount, startDate, endDate);
-        if (discountType == DiscountType.PERCENTAGE) {
-            if (discountValue.compareTo(MAX_PERCENTAGE) > 0) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
-            if (maxDiscountAmount != null
-                    && (maxDiscountAmount.compareTo(MIN_VND_DISCOUNT) < 0
-                    || maxDiscountAmount.compareTo(MAX_VND_DISCOUNT) > 0)) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
-        } else if (discountType == DiscountType.FIXED_AMOUNT) {
-            if (discountValue.compareTo(MIN_VND_DISCOUNT) < 0 || discountValue.compareTo(MAX_VND_DISCOUNT) > 0) {
-                throw new BusinessException(ErrorCode.VOUCHER_DISCOUNT_INVALID);
-            }
-        }
+        discountType.validateTerms(discountValue, maxDiscountAmount);
     }
 
     public static Voucher createCampaign(
@@ -226,34 +208,57 @@ public class Voucher extends BaseEntity {
         refreshLifecycleStatus(LocalDateTime.now());
     }
 
+    private boolean isCancelled() {
+        return this.status == VoucherStatus.CANCELLED;
+    }
+
+    private boolean isPastEndDate(LocalDateTime now) {
+        return this.endDate != null && now.isAfter(this.endDate);
+    }
+
+    private boolean hasEnded(LocalDateTime now) {
+        return this.status == VoucherStatus.EXPIRED || isPastEndDate(now);
+    }
+
+    private boolean isUsageExhausted() {
+        return this.usageLimit != null && this.usedCount >= this.usageLimit;
+    }
+
+    private boolean notStartedYet(LocalDateTime now) {
+        return (this.startDate != null && now.isBefore(this.startDate))
+                || (this.status == VoucherStatus.SCHEDULED && this.startDate == null);
+    }
+
     public boolean isUsableAt(LocalDateTime now) {
         LocalDateTime checkTime = now != null ? now : LocalDateTime.now();
-        if (this.status != VoucherStatus.ACTIVE) {
-            return false;
+        return !isCancelled() && !hasEnded(checkTime) && !notStartedYet(checkTime) && !isUsageExhausted();
+    }
+
+    public VoucherPhase resolvePhase(LocalDateTime now) {
+        LocalDateTime checkTime = now != null ? now : LocalDateTime.now();
+        if (isCancelled()) {
+            return VoucherPhase.CANCELLED;
         }
-        if (this.startDate != null && checkTime.isBefore(this.startDate)) {
-            return false;
+        if (hasEnded(checkTime) || isUsageExhausted()) {
+            return VoucherPhase.ENDED;
         }
-        if (this.endDate != null && checkTime.isAfter(this.endDate)) {
-            return false;
+        if (notStartedYet(checkTime)) {
+            return VoucherPhase.UPCOMING;
         }
-        return this.usageLimit == null || this.usedCount < this.usageLimit;
+        return VoucherPhase.RUNNING;
     }
 
     public void validateApplicable(BigDecimal orderSubtotal, LocalDateTime now) {
-        if (this.status == VoucherStatus.CANCELLED) {
+        if (isCancelled()) {
             throw new BusinessException(ErrorCode.VOUCHER_CANCELLED);
         }
-        if (this.status == VoucherStatus.EXPIRED || (this.endDate != null && now.isAfter(this.endDate))) {
+        if (hasEnded(now)) {
             throw new BusinessException(ErrorCode.VOUCHER_EXPIRED);
         }
-        if (this.status == VoucherStatus.SCHEDULED && this.startDate != null && now.isBefore(this.startDate)) {
+        if (notStartedYet(now)) {
             throw new BusinessException(ErrorCode.VOUCHER_NOT_YET_ACTIVE);
         }
-        if (this.startDate != null && now.isBefore(this.startDate)) {
-            throw new BusinessException(ErrorCode.VOUCHER_NOT_YET_ACTIVE);
-        }
-        if (this.usageLimit != null && this.usedCount >= this.usageLimit) {
+        if (isUsageExhausted()) {
             throw new BusinessException(ErrorCode.VOUCHER_USAGE_LIMIT);
         }
         if (this.minOrderValue != null && orderSubtotal.compareTo(this.minOrderValue) < 0) {
@@ -268,6 +273,8 @@ public class Voucher extends BaseEntity {
         this.usedCount += 1;
         if (this.usageLimit != null && this.usedCount >= this.usageLimit) {
             this.status = VoucherStatus.EXPIRED;
+        } else if (this.status == VoucherStatus.SCHEDULED) {
+            this.status = VoucherStatus.ACTIVE;
         }
     }
 
@@ -301,12 +308,11 @@ public class Voucher extends BaseEntity {
     }
 
     public void refreshLifecycleStatus(LocalDateTime now) {
-        if (this.status == VoucherStatus.CANCELLED) {
+        if (isCancelled()) {
             return;
         }
         LocalDateTime checkTime = now != null ? now : LocalDateTime.now();
-        if ((this.endDate != null && checkTime.isAfter(this.endDate))
-                || (this.usageLimit != null && this.usedCount >= this.usageLimit)) {
+        if (isPastEndDate(checkTime) || isUsageExhausted()) {
             this.status = VoucherStatus.EXPIRED;
         } else if (this.startDate != null && checkTime.isBefore(this.startDate)) {
             this.status = VoucherStatus.SCHEDULED;

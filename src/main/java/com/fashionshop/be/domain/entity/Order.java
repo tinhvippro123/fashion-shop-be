@@ -23,6 +23,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -34,6 +35,9 @@ import java.util.List;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order extends BaseEntity {
+
+    private static final SecureRandom ORDER_CODE_RANDOM = new SecureRandom();
+    private static final String ORDER_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     @Column(name = "order_code", nullable = false, unique = true, length = 50)
     private String orderCode;
@@ -153,8 +157,11 @@ public class Order extends BaseEntity {
 
     public static String generateOrderCode(LocalDateTime timestamp) {
         LocalDateTime effective = timestamp != null ? timestamp : LocalDateTime.now();
-        return "ORD-" + effective.format(DateTimeFormatter.ofPattern("yyMMdd"))
-                + "-" + (1000 + (System.currentTimeMillis() % 9000));
+        StringBuilder suffix = new StringBuilder(8);
+        for (int i = 0; i < 8; i++) {
+            suffix.append(ORDER_CODE_CHARS.charAt(ORDER_CODE_RANDOM.nextInt(ORDER_CODE_CHARS.length())));
+        }
+        return "ORD-" + effective.format(DateTimeFormatter.ofPattern("yyMMdd")) + "-" + suffix;
     }
 
     public List<OrderItem> getItems() {
@@ -188,11 +195,15 @@ public class Order extends BaseEntity {
         }
     }
 
-    public void cancelByCustomer(User customer, String reason) {
-        if (this.user == null || customer == null || this.user.getId() == null
-                || !this.user.getId().equals(customer.getId())) {
+    private void ensureOwnedBy(User requester) {
+        if (this.user == null || requester == null || this.user.getId() == null
+                || !this.user.getId().equals(requester.getId())) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
+    }
+
+    public void cancelByCustomer(User customer, String reason) {
+        ensureOwnedBy(customer);
         if (this.status != OrderStatus.PENDING) {
             throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
         }
@@ -202,7 +213,8 @@ public class Order extends BaseEntity {
         transitionTo(OrderStatus.CANCELLED, resolvedReason);
     }
 
-    public void cancelUnpaidCheckout(String reason) {
+    public void cancelUnpaidCheckout(User requester, String reason) {
+        ensureOwnedBy(requester);
         if (this.status != OrderStatus.PENDING || this.paymentStatus == PaymentStatus.PAID) {
             throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
         }
@@ -210,6 +222,14 @@ public class Order extends BaseEntity {
                 ? "Khách hàng hủy thanh toán hoặc thay đổi đơn hàng"
                 : reason.trim();
         transitionTo(OrderStatus.CANCELLED, resolvedReason);
+    }
+
+    public void ensurePayableBy(User requester, String candidatePhone) {
+        if (this.user != null) {
+            ensureOwnedBy(requester);
+        } else {
+            verifyTrackingPhone(candidatePhone);
+        }
     }
 
     public void recalculateTotals(BigDecimal shipping, BigDecimal discount) {
@@ -224,6 +244,15 @@ public class Order extends BaseEntity {
     }
 
     public void confirmOnlinePayment() {
+        if (this.paymentMethod == null || !this.paymentMethod.isOnlinePrepaid()) {
+            throw new BusinessException(ErrorCode.PAYMENT_INVALID);
+        }
+        if (this.status == OrderStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);
+        }
+        if (this.paymentStatus == PaymentStatus.PAID) {
+            return;
+        }
         this.paymentStatus = PaymentStatus.PAID;
         if (this.status == OrderStatus.PENDING) {
             transitionTo(OrderStatus.PROCESSING, null);
@@ -301,5 +330,6 @@ public class Order extends BaseEntity {
         if (this.paymentStatus == PaymentStatus.PAID) {
             this.paymentStatus = PaymentStatus.REFUNDED;
         }
+        this.items.forEach(OrderItem::releaseReservedStock);
     }
 }

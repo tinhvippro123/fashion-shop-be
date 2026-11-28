@@ -24,7 +24,8 @@ public class PaymentController {
     public ApiResponse<PaymentService.VnPayCallbackResult> handleDirectPay(@RequestBody Map<String, String> body) {
         String orderCode = body == null ? null : body.get("orderCode");
         String bankCode = (body == null || body.get("bankCode") == null) ? "NCB" : body.get("bankCode");
-        PaymentService.VnPayCallbackResult result = paymentService.markDirectPaymentSuccess(orderCode, bankCode);
+        String phone = body == null ? null : body.get("phone");
+        PaymentService.VnPayCallbackResult result = paymentService.markDirectPaymentSuccess(orderCode, bankCode, phone);
         return ApiResponse.ok("Thanh toán thành công trực tiếp", result);
     }
 }

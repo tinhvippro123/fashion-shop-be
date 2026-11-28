@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,7 @@ public interface VoucherRepository extends JpaRepository<Voucher, Long> {
     Optional<Voucher> findByCodeIgnoreCase(String code);
     boolean existsByCodeIgnoreCase(String code);
     List<Voucher> findByStatusOrderByCreatedAtDesc(VoucherStatus status);
+    List<Voucher> findByStatusInOrderByCreatedAtDesc(Collection<VoucherStatus> statuses);
     List<Voucher> findAllByOrderByCreatedAtDesc();
 
     /**

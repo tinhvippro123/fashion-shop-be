@@ -1,5 +1,6 @@
 package com.fashionshop.be;
 
+import com.fashionshop.be.config.DataInitializer;
 import com.fashionshop.be.domain.enums.ContactStatus;
 import com.fashionshop.be.dto.ContactDtos;
 import com.fashionshop.be.exception.BusinessException;
@@ -24,6 +25,29 @@ class ContactIntegrationTest {
 
     @Autowired
     private ContactService contactService;
+
+    @Autowired
+    private DataInitializer dataInitializer;
+
+    @Test
+    void reRunningDataInitializerOnPopulatedDatabaseMustPreserveContactMessagesTable() {
+        ContactDtos.ContactResponseDto beforeRestart = contactService.submitContact(
+                new ContactDtos.CreateContactRequest(
+                        "Trần Minh Khôi",
+                        "khoi@example.com",
+                        "0909111222",
+                        "Kiểm tra khởi động lại",
+                        "Dữ liệu liên hệ phải còn nguyên vẹn sau khi DataInitializer chạy lại trên DB đã có user."
+                )
+        );
+        assertNotNull(beforeRestart.getId());
+
+        // Simulate 2nd application startup where userRepository.count() > 0 triggers sanitizeLegacyDataIfNeeded()
+        dataInitializer.run();
+
+        List<ContactDtos.ContactResponseDto> afterRestart = contactService.getAllContactsAdmin(null);
+        assertTrue(afterRestart.stream().anyMatch(c -> c.getId().equals(beforeRestart.getId())));
+    }
 
     @Test
     void contactSubmitAdminReplyAndDeleteLifecycle() {

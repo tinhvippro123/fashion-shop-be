@@ -30,7 +30,7 @@ public class VoucherQueryService {
     @Transactional(readOnly = true)
     public List<OrderDtos.VoucherDto> getActiveVouchers() {
         LocalDateTime now = LocalDateTime.now();
-        return voucherRepository.findByStatusOrderByCreatedAtDesc(VoucherStatus.ACTIVE)
+        return voucherRepository.findByStatusInOrderByCreatedAtDesc(List.of(VoucherStatus.ACTIVE, VoucherStatus.SCHEDULED))
                 .stream()
                 .filter(v -> v.isUsableAt(now))
                 .map(CatalogMapper::toVoucherDto)

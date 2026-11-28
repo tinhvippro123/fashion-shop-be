@@ -139,7 +139,7 @@ public class AdminProductService {
         product.validateReadyForSale();
         Product saved = productRepository.save(product);
         recordInitialStockImportIfNeeded(saved, initialStocks);
-        return catalogMapper.toProductDto(saved, true);
+        return mapSingleProductWithStats(saved, true);
     }
 
     @Transactional
@@ -184,7 +184,19 @@ public class AdminProductService {
 
         Product saved = productRepository.save(product);
         recordInitialStockImportIfNeeded(saved, newlyAddedInitialStocks);
-        return catalogMapper.toProductDto(saved, true);
+        return mapSingleProductWithStats(saved, true);
+    }
+
+    public CatalogDtos.ProductResponseDto mapSingleProductWithStats(Product p, boolean includeAdminPayload) {
+        if (p == null || p.getId() == null) {
+            return catalogMapper.toProductDto(p, includeAdminPayload);
+        }
+        Double avg = reviewRepository.findAverageRatingByProductId(p.getId());
+        double avgRating = avg == null ? 5.0 : Math.round(avg * 10.0) / 10.0;
+        int reviewCount = (int) reviewRepository.countByProductIdAndIsVisibleTrue(p.getId());
+        Integer sold = orderItemRepository.findTotalSoldByProductId(p.getId(), OrderStatus.CANCELLED);
+        int soldCount = sold != null ? sold : 0;
+        return catalogMapper.toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
     }
 
     @Transactional

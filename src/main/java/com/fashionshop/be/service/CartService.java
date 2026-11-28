@@ -7,11 +7,8 @@ import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.dto.CartDtos;
-import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
-import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
-import com.fashionshop.be.repository.CartItemRepository;
 import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.security.SecurityUtils;
@@ -30,7 +27,6 @@ import java.util.List;
 public class CartService {
 
     private final CartRepository cartRepository;
-    private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
     private final SecurityUtils securityUtils;
 
@@ -55,32 +51,9 @@ public class CartService {
         ProductVariant variant = productVariantRepository.findById(request.getVariantId())
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND));
 
-        variant.ensureAvailableForSale();
-
-        if (variant.getStock() <= 0) {
-            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
-        }
-
-        CartItem existingItem = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variant.getId())
-                .orElse(null);
-
-        int requestedQty = Math.max(1, request.getQuantity());
-        int availableStock = variant.getStock();
-        if (existingItem != null) {
-            existingItem.increaseQuantityCapped(requestedQty, availableStock);
-            cartItemRepository.save(existingItem);
-        } else {
-            CartItem newItem = CartItem.builder()
-                    .cart(cart)
-                    .variant(variant)
-                    .quantity(1)
-                    .build();
-            newItem.updateQuantityCapped(requestedQty, availableStock);
-            cart.addItem(newItem);
-            cartItemRepository.save(newItem);
-        }
-
-        return toCartResponseDto(cart);
+        cart.addOrIncreaseVariant(variant, request.getQuantity());
+        Cart saved = cartRepository.saveAndFlush(cart);
+        return toCartResponseDto(saved);
     }
 
     @Transactional
@@ -88,22 +61,9 @@ public class CartService {
         User user = securityUtils.getCurrentUserRequired();
         Cart cart = getOrCreateCart(user);
 
-        CartItem item = cartItemRepository.findById(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND));
-
-        if (!item.getCart().getId().equals(cart.getId())) {
-            throw new ForbiddenException(ErrorCode.FORBIDDEN);
-        }
-
-        if (request.getQuantity() <= 0) {
-            cart.removeItem(item);
-            cartItemRepository.delete(item);
-        } else {
-            item.updateQuantityCapped(request.getQuantity(), item.getVariant().getStock());
-            cartItemRepository.save(item);
-        }
-
-        return toCartResponseDto(cart);
+        cart.updateItemQuantity(itemId, request.getQuantity());
+        Cart saved = cartRepository.saveAndFlush(cart);
+        return toCartResponseDto(saved);
     }
 
     @Transactional
@@ -111,16 +71,9 @@ public class CartService {
         User user = securityUtils.getCurrentUserRequired();
         Cart cart = getOrCreateCart(user);
 
-        CartItem item = cartItemRepository.findById(itemId)
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND));
-
-        if (!item.getCart().getId().equals(cart.getId())) {
-            throw new ForbiddenException(ErrorCode.FORBIDDEN);
-        }
-
-        cart.removeItem(item);
-        cartItemRepository.delete(item);
-        return toCartResponseDto(cart);
+        cart.removeItemById(itemId);
+        Cart saved = cartRepository.saveAndFlush(cart);
+        return toCartResponseDto(saved);
     }
 
     @Transactional
@@ -128,8 +81,8 @@ public class CartService {
         User user = securityUtils.getCurrentUserRequired();
         Cart cart = getOrCreateCart(user);
         cart.clear();
-        cartRepository.save(cart);
-        return toCartResponseDto(cart);
+        Cart saved = cartRepository.saveAndFlush(cart);
+        return toCartResponseDto(saved);
     }
 
     @Transactional
@@ -143,28 +96,9 @@ public class CartService {
                     continue;
                 }
                 ProductVariant variant = productVariantRepository.findById(syncItem.getVariantId()).orElse(null);
-                if (variant == null || variant.getStock() <= 0 || !variant.isAvailableForSale()) {
-                    continue;
-                }
-
-                CartItem existing = cartItemRepository.findByCartIdAndVariantId(cart.getId(), variant.getId())
-                        .orElse(null);
-
-                int maxQty = Math.min(50, variant.getStock());
-                if (existing != null) {
-                    existing.updateQuantityCapped(Math.max(existing.getQuantity(), syncItem.getQuantity()), maxQty);
-                    cartItemRepository.save(existing);
-                } else {
-                    CartItem newItem = CartItem.builder()
-                            .cart(cart)
-                            .variant(variant)
-                            .quantity(1)
-                            .build();
-                    newItem.updateQuantityCapped(syncItem.getQuantity(), maxQty);
-                    cart.addItem(newItem);
-                    cartItemRepository.save(newItem);
-                }
+                cart.syncVariant(variant, syncItem.getQuantity(), 50);
             }
+            cart = cartRepository.saveAndFlush(cart);
         }
 
         return toCartResponseDto(cart);

@@ -1,5 +1,7 @@
 package com.fashionshop.be.service;
 
+import com.fashionshop.be.domain.entity.User;
+import com.fashionshop.be.domain.entity.UserAddress;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -78,5 +80,52 @@ public class AddressUtils {
         n = Pattern.compile("\\p{InCombiningDiacriticalMarks}+").matcher(n).replaceAll("");
         n = n.replace('đ', 'd').replace('Đ', 'd');
         return n.replaceAll("[^a-zA-Z0-9]+", " ").trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * DRY Domain Coordination Helper:
+     * Synchronizes a shipping address into the User Aggregate Root's address book if not already present.
+     *
+     * @return true if the User aggregate was mutated (address added or phone filled) and should be saved.
+     */
+    public static boolean syncShippingAddressToUser(
+            User user,
+            String recipientName,
+            String phone,
+            String rawShippingAddress
+    ) {
+        if (user == null || rawShippingAddress == null || rawShippingAddress.isBlank()) {
+            return false;
+        }
+        String normalizedTarget = normalize(rawShippingAddress);
+        boolean alreadyExists = user.getAddresses().stream().anyMatch(a ->
+                a.getFullAddress() != null && normalize(a.getFullAddress()).equals(normalizedTarget)
+        );
+        if (alreadyExists) {
+            return false;
+        }
+
+        ParsedAddress parsed = parseAddress(rawShippingAddress);
+        String resolvedName = (recipientName != null && !recipientName.isBlank())
+                ? recipientName.trim()
+                : (user.getFullName() != null && !user.getFullName().isBlank() ? user.getFullName() : "Khách hàng");
+        String resolvedPhone = (phone != null && !phone.isBlank())
+                ? phone.trim()
+                : (user.getPhone() != null && !user.getPhone().isBlank() ? user.getPhone() : "0900000000");
+
+        UserAddress newAddress = UserAddress.builder()
+                .user(user)
+                .recipientName(resolvedName)
+                .phone(resolvedPhone)
+                .province(parsed.getProvince())
+                .district(parsed.getDistrict())
+                .ward(parsed.getWard())
+                .streetAddress(parsed.getStreetAddress())
+                .fullAddress(parsed.getFullAddress())
+                .isDefault(user.getAddresses().isEmpty())
+                .build();
+        user.addAddress(newAddress);
+        user.fillPhoneIfAbsent(resolvedPhone);
+        return true;
     }
 }

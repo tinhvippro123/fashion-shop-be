@@ -12,7 +12,6 @@ import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductRepository;
-import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.WishlistRepository;
 import com.fashionshop.be.security.SecurityUtils;
@@ -21,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -29,7 +29,6 @@ public class AccountService {
 
     private final SecurityUtils securityUtils;
     private final UserRepository userRepository;
-    private final UserAddressRepository userAddressRepository;
     private final OrderRepository orderRepository;
     private final WishlistRepository wishlistRepository;
     private final ProductRepository productRepository;
@@ -71,39 +70,19 @@ public class AccountService {
     @Transactional
     public List<AuthDtos.AddressDto> getMyAddresses() {
         User user = securityUtils.getCurrentUserRequired();
-        List<UserAddress> addresses = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-        if (addresses.isEmpty()) {
+        if (user.getAddresses().isEmpty()) {
             List<Order> userOrders = orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+            boolean mutated = false;
             for (Order o : userOrders) {
-                if (o.getShippingAddress() != null && !o.getShippingAddress().isBlank()) {
-                    String norm = AddressUtils.normalize(o.getShippingAddress());
-                    boolean already = addresses.stream().anyMatch(a -> a.getFullAddress() != null && AddressUtils.normalize(a.getFullAddress()).equals(norm));
-                    if (!already) {
-                        AddressUtils.ParsedAddress parsed = AddressUtils.parseAddress(o.getShippingAddress());
-                        String recipientName = o.getRecipientName() != null && !o.getRecipientName().isBlank() ? o.getRecipientName().trim() : user.getFullName();
-                        String phone = o.getRecipientPhone() != null && !o.getRecipientPhone().isBlank() ? o.getRecipientPhone().trim() : (user.getPhone() != null ? user.getPhone() : "0900000000");
-
-                        UserAddress newAddr = UserAddress.builder()
-                                .user(user)
-                                .recipientName(recipientName)
-                                .phone(phone)
-                                .province(parsed.getProvince())
-                                .district(parsed.getDistrict())
-                                .ward(parsed.getWard())
-                                .streetAddress(parsed.getStreetAddress())
-                                .fullAddress(parsed.getFullAddress())
-                                .isDefault(addresses.isEmpty())
-                                .build();
-                        addresses.add(userAddressRepository.save(newAddr));
-
-                        if (user.fillPhoneIfAbsent(phone)) {
-                            userRepository.save(user);
-                        }
-                    }
+                if (AddressUtils.syncShippingAddressToUser(user, o.getRecipientName(), o.getRecipientPhone(), o.getShippingAddress())) {
+                    mutated = true;
                 }
             }
+            if (mutated) {
+                user = userRepository.saveAndFlush(user);
+            }
         }
-        return addresses.stream()
+        return user.getAddressesSorted().stream()
                 .map(this::toAddressDto)
                 .toList();
     }
@@ -111,13 +90,6 @@ public class AccountService {
     @Transactional
     public AuthDtos.AddressDto addAddress(AuthDtos.AddressUpsertRequest request) {
         User user = securityUtils.getCurrentUserRequired();
-        List<UserAddress> existing = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-        boolean makeDefault = request.isDefault() || existing.isEmpty();
-        if (makeDefault) {
-            existing.forEach(UserAddress::unmarkDefault);
-            userAddressRepository.saveAll(existing);
-        }
-
         String fullAddr = UserAddress.composeFullAddress(
                 request.getStreetAddress(),
                 request.getWard(),
@@ -126,11 +98,7 @@ public class AccountService {
                 request.getFullAddress()
         );
         String phoneInput = request.getPhone() != null ? request.getPhone().trim() : "";
-
-        // Tự động cập nhật số điện thoại cho hồ sơ người dùng nếu tài khoản chưa có số điện thoại
-        if (user.fillPhoneIfAbsent(phoneInput)) {
-            userRepository.save(user);
-        }
+        user.fillPhoneIfAbsent(phoneInput);
 
         UserAddress address = UserAddress.builder()
                 .user(user)
@@ -141,22 +109,21 @@ public class AccountService {
                 .ward(request.getWard())
                 .streetAddress(request.getStreetAddress())
                 .fullAddress(fullAddr)
-                .isDefault(makeDefault)
+                .isDefault(request.isDefault())
                 .build();
 
-        return toAddressDto(userAddressRepository.save(address));
+        user.addAddress(address);
+        User savedUser = userRepository.saveAndFlush(user);
+        UserAddress persisted = savedUser.getAddresses().stream()
+                .filter(a -> a.getId() != null)
+                .max(Comparator.comparingLong(UserAddress::getId))
+                .orElse(address);
+        return toAddressDto(persisted);
     }
 
     @Transactional
     public AuthDtos.AddressDto updateAddress(Long id, AuthDtos.AddressUpsertRequest request) {
         User user = securityUtils.getCurrentUserRequired();
-        UserAddress address = userAddressRepository.findByIdAndUserId(id, user.getId())
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ADDRESS_NOT_FOUND));
-
-        List<UserAddress> existing = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-        address.rebalanceDefaultAmong(existing, request.isDefault());
-        userAddressRepository.saveAll(existing);
-
         String fullAddr = UserAddress.composeFullAddress(
                 request.getStreetAddress(),
                 request.getWard(),
@@ -164,34 +131,27 @@ public class AccountService {
                 request.getProvince(),
                 request.getFullAddress()
         );
-        address.updateDetails(
+        user.updateAddress(
+                id,
                 request.getRecipientName(),
                 request.getPhone(),
                 request.getProvince(),
                 request.getDistrict(),
                 request.getWard(),
                 request.getStreetAddress(),
-                fullAddr
+                fullAddr,
+                request.isDefault()
         );
-        return toAddressDto(userAddressRepository.save(address));
+        User savedUser = userRepository.saveAndFlush(user);
+        return toAddressDto(savedUser.findOwnedAddress(id));
     }
 
     @Transactional
     public void deleteAddress(Long id) {
         User user = securityUtils.getCurrentUserRequired();
-        UserAddress address = userAddressRepository.findByIdAndUserId(id, user.getId())
-                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ADDRESS_NOT_FOUND));
-        boolean wasDefault = address.isDefault();
-        userAddressRepository.delete(address);
-        userAddressRepository.flush();
-        if (wasDefault) {
-            List<UserAddress> remaining = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-            if (!remaining.isEmpty()) {
-                UserAddress nextDefault = remaining.get(0);
-                nextDefault.markAsDefault();
-                userAddressRepository.save(nextDefault);
-            }
-        }
+        UserAddress target = user.findOwnedAddress(id);
+        user.removeAddress(target);
+        userRepository.saveAndFlush(user);
     }
 
     @Transactional(readOnly = true)

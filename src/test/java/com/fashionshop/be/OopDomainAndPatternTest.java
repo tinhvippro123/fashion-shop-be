@@ -28,6 +28,7 @@ import com.fashionshop.be.domain.enums.DiscountType;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.domain.enums.PaymentStatus;
+import com.fashionshop.be.domain.enums.VoucherPhase;
 import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
@@ -42,6 +43,7 @@ import com.fashionshop.be.pattern.payment.CodPaymentStrategy;
 import com.fashionshop.be.pattern.payment.PaymentInitResult;
 import com.fashionshop.be.pattern.payment.PaymentStrategyFactory;
 import com.fashionshop.be.pattern.payment.VnPayPaymentStrategy;
+import com.fashionshop.be.service.OrderNotificationTemplates;
 import com.fashionshop.be.service.SlugUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -788,9 +790,9 @@ class OopDomainAndPatternTest {
         assertEquals("Xưởng May Đông Á", receipt.getSupplierName());
         assertEquals("admin@luxe.vn", receipt.getCreatedByEmail());
 
-        // Polymorphic OrderStatus notification templates (OCP)
-        assertEquals("Đơn hàng đã giao thành công", OrderStatus.COMPLETED.formatNotificationTitle("ORD-99"));
-        assertTrue(OrderStatus.COMPLETED.formatNotificationMessage("ORD-99").contains("ORD-99"));
+        // OrderNotificationTemplates (decoupled from OrderStatus domain enum)
+        assertEquals("Đơn hàng đã giao thành công", OrderNotificationTemplates.title(OrderStatus.COMPLETED, "ORD-99"));
+        assertTrue(OrderNotificationTemplates.message(OrderStatus.COMPLETED, "ORD-99").contains("ORD-99"));
     }
 
     @Test
@@ -906,6 +908,7 @@ class OopDomainAndPatternTest {
         // 4. Order Creator code generation, customer cancellation, unpaid cancellation & tracking verification
         String generatedOrderCode = Order.generateOrderCode(LocalDateTime.of(2026, 11, 28, 14, 30));
         assertTrue(generatedOrderCode.startsWith("ORD-261128-"));
+        assertTrue(generatedOrderCode.matches("ORD-\\d{6}-[A-Z0-9]{8}"));
 
         User stranger = User.builder().email("other@luxe.vn").passwordHash("h").fullName("Người Lạ").build();
         ReflectionTestUtils.setField(stranger, "id", 99L);
@@ -932,6 +935,7 @@ class OopDomainAndPatternTest {
 
         Order paidPendingOrder = Order.builder()
                 .orderCode("ORD-PAID-01")
+                .user(customer)
                 .recipientName("Khách VNPay")
                 .recipientPhone("0901234567")
                 .shippingAddress(composedAddr)
@@ -940,9 +944,199 @@ class OopDomainAndPatternTest {
                 .status(OrderStatus.PENDING)
                 .build();
         assertEquals(ErrorCode.CANNOT_CANCEL_ORDER,
-                assertThrows(BusinessException.class, () -> paidPendingOrder.cancelUnpaidCheckout(null)).getErrorCode());
+                assertThrows(BusinessException.class, () -> paidPendingOrder.cancelUnpaidCheckout(customer, null)).getErrorCode());
 
         // 5. ProductVariant default cost estimation policy (55% rounded HALF_UP)
         assertEquals(0, new BigDecimal("550000").compareTo(ProductVariant.estimateDefaultCostPrice(new BigDecimal("1000000"))));
+    }
+
+    @Test
+    void facadePureMappersAggregateRootsAndScheduledVouchersMustAlignWithUmlDesign() {
+        // 1. AdminController must coordinate Voucher/Customer/Review through AdminManagementService Facade
+        boolean adminControllerUsesFacade = Arrays.stream(com.fashionshop.be.controller.AdminController.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.AdminManagementService.class);
+        assertTrue(adminControllerUsesFacade,
+                "AdminController must use AdminManagementService Facade as documented in UML report");
+
+        boolean adminControllerBypassesFacade = Arrays.stream(com.fashionshop.be.controller.AdminController.class.getDeclaredFields())
+                .anyMatch(f -> f.getType() == com.fashionshop.be.service.AdminVoucherService.class
+                        || f.getType() == com.fashionshop.be.service.AdminCustomerService.class
+                        || f.getType() == com.fashionshop.be.service.ReviewService.class);
+        assertFalse(adminControllerBypassesFacade,
+                "AdminController must not bypass AdminManagementService Facade");
+
+        // 2. CatalogMapper must be a pure transformation component (SRP) with zero Repository fields
+        boolean catalogMapperHasRepositories = Arrays.stream(com.fashionshop.be.service.CatalogMapper.class.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
+        assertFalse(catalogMapperHasRepositories,
+                "CatalogMapper must be a pure DTO mapper without Repository dependencies");
+
+        // 3. CartService must delegate CartItem mutations to Cart Aggregate Root rather than CartItemRepository
+        boolean cartServiceUsesCartItemRepo = Arrays.stream(com.fashionshop.be.service.CartService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().endsWith("CartItemRepository"));
+        assertFalse(cartServiceUsesCartItemRepo,
+                "CartService must operate through Cart Aggregate Root instead of CartItemRepository");
+
+        // 4. AccountService must operate on User Aggregate Root without UserAddressRepository bypass
+        boolean accountServiceUsesAddressRepo = Arrays.stream(com.fashionshop.be.service.AccountService.class.getDeclaredFields())
+                .anyMatch(f -> f.getType().getName().endsWith("UserAddressRepository"));
+        assertFalse(accountServiceUsesAddressRepo,
+                "AccountService must manage addresses through User Aggregate Root");
+
+        // 5. Cart Aggregate Root rich behaviors (addOrIncreaseVariant, updateItemQuantity, removeItemById)
+        Product dress = Product.builder()
+                .name("Đầm Lụa")
+                .slug("dam-lua")
+                .basePrice(new BigDecimal("1000000"))
+                .isActive(true)
+                .build();
+        ProductColor pc = ProductColor.builder().color(Color.builder().name("Đen").hexCode("#000").build()).isActive(true).build();
+        ProductVariant variant = ProductVariant.builder()
+                .size(Size.builder().name("S").sortOrder(1).build())
+                .sku("DL-DEN-S")
+                .price(new BigDecimal("1000000"))
+                .stock(5)
+                .build();
+        ReflectionTestUtils.setField(variant, "id", 501L);
+        pc.addVariant(variant);
+        dress.addProductColor(pc);
+
+        User buyer = User.builder().email("buyer@luxe.vn").passwordHash("h").fullName("Buyer").build();
+        Cart cart = Cart.builder().user(buyer).build();
+        cart.addOrIncreaseVariant(variant, 2);
+        cart.addOrIncreaseVariant(variant, 10); // capped at stock = 5
+        assertEquals(1, cart.getItems().size());
+        assertEquals(5, cart.getTotalItems());
+
+        CartItem firstItem = cart.getItems().get(0);
+        ReflectionTestUtils.setField(firstItem, "id", 901L);
+        cart.updateItemQuantity(901L, 3);
+        assertEquals(3, cart.getTotalItems());
+        cart.updateItemQuantity(901L, 0); // <= 0 removes item from aggregate
+        assertTrue(cart.getItems().isEmpty());
+
+        // 6. Scheduled Voucher auto-activation when startDate arrives
+        LocalDateTime createdTime = LocalDateTime.now();
+        Voucher scheduled = Voucher.createCampaign(
+                "FLASH50",
+                "Flash Sale Hẹn Giờ",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("50000"),
+                new BigDecimal("200000"),
+                null,
+                createdTime.plusHours(2),
+                createdTime.plusDays(2),
+                10,
+                createdTime
+        );
+        assertEquals(VoucherStatus.SCHEDULED, scheduled.getStatus());
+        assertFalse(scheduled.isUsableAt(createdTime));
+        assertEquals(VoucherPhase.UPCOMING, scheduled.resolvePhase(createdTime));
+
+        LocalDateTime activeTime = createdTime.plusHours(3);
+        assertTrue(scheduled.isUsableAt(activeTime),
+                "Scheduled voucher must automatically become usable once startDate is reached");
+        scheduled.validateApplicable(new BigDecimal("500000"), activeTime);
+        assertEquals(VoucherPhase.RUNNING, scheduled.resolvePhase(activeTime));
+        scheduled.consumeUsage();
+        assertEquals(VoucherStatus.ACTIVE, scheduled.getStatus());
+    }
+
+    @Test
+    void orderPaymentGuardsStockRestoreOnCancelAndDiscountTypeTermsMustHold() {
+        User owner = User.builder().email("owner@luxe.vn").passwordHash("h").fullName("Owner").build();
+        ReflectionTestUtils.setField(owner, "id", 10L);
+        User stranger = User.builder().email("stranger@luxe.vn").passwordHash("h").fullName("Stranger").build();
+        ReflectionTestUtils.setField(stranger, "id", 20L);
+
+        Order userOrder = Order.builder()
+                .orderCode("ORD-261128-AB12CD34")
+                .user(owner)
+                .recipientName("Owner")
+                .recipientPhone("0901234567")
+                .shippingAddress("1 Lê Lợi, TP.HCM")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .build();
+
+        userOrder.ensurePayableBy(owner, null);
+        assertThrows(ForbiddenException.class, () -> userOrder.ensurePayableBy(stranger, "0901234567"));
+        assertThrows(ForbiddenException.class, () -> userOrder.ensurePayableBy(null, "0901234567"));
+        assertThrows(ForbiddenException.class, () -> userOrder.cancelUnpaidCheckout(stranger, "Hủy hộ"));
+
+        Order guestOrder = Order.builder()
+                .orderCode("ORD-261128-EF56GH78")
+                .recipientName("Guest")
+                .recipientPhone("0912345678")
+                .shippingAddress("2 Hai Bà Trưng, Hà Nội")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .build();
+
+        guestOrder.ensurePayableBy(null, "0912345678");
+        assertEquals(ErrorCode.ORDER_PHONE_MISMATCH,
+                assertThrows(BusinessException.class, () -> guestOrder.ensurePayableBy(null, "0999999999")).getErrorCode());
+
+        // confirmOnlinePayment guards & idempotency
+        Order codOrder = Order.builder()
+                .orderCode("ORD-261128-COD00001")
+                .recipientName("COD User")
+                .recipientPhone("0901112222")
+                .shippingAddress("3 Trần Phú, Đà Nẵng")
+                .paymentMethod(PaymentMethod.COD)
+                .build();
+        assertEquals(ErrorCode.PAYMENT_INVALID,
+                assertThrows(BusinessException.class, codOrder::confirmOnlinePayment).getErrorCode());
+
+        guestOrder.confirmOnlinePayment();
+        assertEquals(PaymentStatus.PAID, guestOrder.getPaymentStatus());
+        assertEquals(OrderStatus.PROCESSING, guestOrder.getStatus());
+        guestOrder.confirmOnlinePayment(); // idempotent second call
+        assertEquals(PaymentStatus.PAID, guestOrder.getPaymentStatus());
+        assertEquals(OrderStatus.PROCESSING, guestOrder.getStatus());
+
+        Order cancelledVnpayOrder = Order.builder()
+                .orderCode("ORD-261128-CAN00001")
+                .recipientName("Cancelled User")
+                .recipientPhone("0903334444")
+                .shippingAddress("4 Nguyễn Trãi, Hà Nội")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .status(OrderStatus.CANCELLED)
+                .build();
+        assertEquals(ErrorCode.ORDER_STATUS_INVALID,
+                assertThrows(BusinessException.class, cancelledVnpayOrder::confirmOnlinePayment).getErrorCode());
+
+        // Domain-owned stock restoration upon Order cancellation
+        ProductVariant variant = ProductVariant.builder()
+                .sku("SKU-CANCEL-01")
+                .price(new BigDecimal("500000"))
+                .stock(3) // 5 initially, 2 deducted for order
+                .build();
+        Order stockOrder = Order.builder()
+                .orderCode("ORD-261128-STK00001")
+                .recipientName("Stock Buyer")
+                .recipientPhone("0905556666")
+                .shippingAddress("5 Cầu Giấy, Hà Nội")
+                .paymentMethod(PaymentMethod.COD)
+                .build();
+        stockOrder.addItem(OrderItem.builder()
+                .variant(variant)
+                .productName("Áo Sơ Mi Lụa")
+                .colorName("Trắng")
+                .sizeName("M")
+                .sku("SKU-CANCEL-01")
+                .quantity(2)
+                .unitPrice(new BigDecimal("500000"))
+                .build());
+        stockOrder.transitionTo(OrderStatus.CANCELLED, "Khách đổi ý");
+        assertEquals(5, variant.getStock());
+
+        // Polymorphic DiscountType.validateTerms() (OCP)
+        DiscountType.PERCENTAGE.validateTerms(new BigDecimal("20"), new BigDecimal("100000"));
+        DiscountType.FIXED_AMOUNT.validateTerms(new BigDecimal("50000"), null);
+        assertEquals(ErrorCode.VOUCHER_DISCOUNT_INVALID,
+                assertThrows(BusinessException.class,
+                        () -> DiscountType.PERCENTAGE.validateTerms(new BigDecimal("150"), null)).getErrorCode());
+        assertEquals(ErrorCode.VOUCHER_DISCOUNT_INVALID,
+                assertThrows(BusinessException.class,
+                        () -> DiscountType.FIXED_AMOUNT.validateTerms(new BigDecimal("500"), null)).getErrorCode());
     }
 }

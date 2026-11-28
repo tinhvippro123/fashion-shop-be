@@ -114,6 +114,12 @@ public class OrderItem extends BaseEntity {
         this.order = order;
     }
 
+    void releaseReservedStock() {
+        if (this.variant != null) {
+            this.variant.restoreStock(this.quantity);
+        }
+    }
+
     public BigDecimal getTotalCost() {
         BigDecimal resolvedCost = this.costPrice != null ? this.costPrice : BigDecimal.ZERO;
         return resolvedCost.multiply(BigDecimal.valueOf(this.quantity));

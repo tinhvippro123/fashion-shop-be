@@ -6,7 +6,6 @@ import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.User;
-import com.fashionshop.be.domain.entity.UserAddress;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.PaymentMethod;
@@ -27,7 +26,6 @@ import com.fashionshop.be.repository.CartRepository;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
 import com.fashionshop.be.repository.ReviewRepository;
-import com.fashionshop.be.repository.UserAddressRepository;
 import com.fashionshop.be.repository.UserRepository;
 import com.fashionshop.be.repository.VoucherRepository;
 import com.fashionshop.be.security.SecurityUtils;
@@ -63,7 +61,6 @@ public class OrderService {
     private final SecurityUtils securityUtils;
     private final UserRepository userRepository;
     private final CartRepository cartRepository;
-    private final UserAddressRepository userAddressRepository;
     private final OrderMapper orderMapper;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -223,8 +220,9 @@ public class OrderService {
 
     @Transactional
     public OrderDtos.OrderResponseDto cancelUnpaidOrder(String idOrCode, String reason) {
+        User currentUser = securityUtils.getCurrentUserRequired();
         Order order = resolveOrder(idOrCode);
-        order.cancelUnpaidCheckout(reason);
+        order.cancelUnpaidCheckout(currentUser, reason);
         return persistStateChangeAndNotify(order);
     }
 
@@ -273,20 +271,13 @@ public class OrderService {
     }
 
     private OrderDtos.OrderResponseDto persistStateChangeAndNotify(Order order) {
-        if (order.getStatus() == OrderStatus.CANCELLED) {
-            for (OrderItem item : order.getItems()) {
-                if (item.getVariant() != null) {
-                    item.getVariant().restoreStock(item.getQuantity());
-                    productVariantRepository.save(item.getVariant());
-                }
-            }
-            if (order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
-                voucherRepository.findByCodeIgnoreCase(order.getVoucherCode().trim())
-                        .ifPresent(voucher -> {
-                            voucher.restoreUsage();
-                            voucherRepository.save(voucher);
-                        });
-            }
+        if (order.getStatus() == OrderStatus.CANCELLED
+                && order.getVoucherCode() != null && !order.getVoucherCode().isBlank()) {
+            voucherRepository.findByCodeIgnoreCase(order.getVoucherCode().trim())
+                    .ifPresent(voucher -> {
+                        voucher.restoreUsage();
+                        voucherRepository.save(voucher);
+                    });
         }
         Order saved = orderRepository.save(order);
         // Observer Pattern via Spring ApplicationEventPublisher
@@ -339,25 +330,8 @@ public class OrderService {
 
     private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone, String shippingAddress) {
         try {
-            List<UserAddress> existing = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-            String normalizedTarget = AddressUtils.normalize(shippingAddress);
-            boolean exists = existing.stream().anyMatch(a ->
-                    a.getFullAddress() != null && AddressUtils.normalize(a.getFullAddress()).equals(normalizedTarget)
-            );
-            if (!exists) {
-                AddressUtils.ParsedAddress parsed = AddressUtils.parseAddress(shippingAddress);
-                UserAddress newAddr = UserAddress.builder()
-                        .user(user)
-                        .recipientName(recipientName != null && !recipientName.isBlank() ? recipientName.trim() : user.getFullName())
-                        .phone(phone != null && !phone.isBlank() ? phone.trim() : (user.getPhone() != null ? user.getPhone() : "0900000000"))
-                        .province(parsed.getProvince())
-                        .district(parsed.getDistrict())
-                        .ward(parsed.getWard())
-                        .streetAddress(parsed.getStreetAddress())
-                        .fullAddress(parsed.getFullAddress())
-                        .isDefault(existing.isEmpty())
-                        .build();
-                userAddressRepository.save(newAddr);
+            if (AddressUtils.syncShippingAddressToUser(user, recipientName, phone, shippingAddress)) {
+                userRepository.save(user);
             }
         } catch (Exception ignored) {
         }

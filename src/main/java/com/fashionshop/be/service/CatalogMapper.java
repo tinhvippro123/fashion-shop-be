@@ -4,18 +4,13 @@ import com.fashionshop.be.domain.entity.Category;
 import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.Review;
 import com.fashionshop.be.domain.entity.Voucher;
-import com.fashionshop.be.domain.enums.OrderStatus;
-import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
-import com.fashionshop.be.repository.OrderItemRepository;
-import com.fashionshop.be.repository.ProductRepository;
-import com.fashionshop.be.repository.ReviewRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,16 +19,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Single Responsibility Mapper:
- * Converts Catalog, Review, and Voucher domain entities into API response DTOs.
+ * Pure Single Responsibility Mapper:
+ * Converts Catalog, Review, and Voucher domain entities into API response DTOs with zero Repository dependencies.
  */
 @Component
-@RequiredArgsConstructor
 public class CatalogMapper {
-
-    private final ProductRepository productRepository;
-    private final ReviewRepository reviewRepository;
-    private final OrderItemRepository orderItemRepository;
 
     public static String buildProductSlug(Product p) {
         if (p == null) return "";
@@ -46,12 +36,7 @@ public class CatalogMapper {
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(Product p, boolean includeAdminPayload) {
-        Double avg = reviewRepository.findAverageRatingByProductId(p.getId());
-        double avgRating = avg == null ? 5.0 : Math.round(avg * 10.0) / 10.0;
-        int reviewCount = (int) reviewRepository.countByProductIdAndIsVisibleTrue(p.getId());
-        Integer sold = orderItemRepository.findTotalSoldByProductId(p.getId(), OrderStatus.CANCELLED);
-        int soldCount = sold != null ? sold : 0;
-        return toProductDto(p, includeAdminPayload, avgRating, reviewCount, soldCount);
+        return toProductDto(p, includeAdminPayload, 5.0, 0, 0);
     }
 
     public CatalogDtos.ProductResponseDto toProductDto(
@@ -204,11 +189,16 @@ public class CatalogMapper {
     }
 
     public CatalogDtos.CategoryDto toCategoryTreeDto(Category c) {
+        return toCategoryTreeDto(c, Collections.emptyMap());
+    }
+
+    public CatalogDtos.CategoryDto toCategoryTreeDto(Category c, Map<Long, Long> directProductCounts) {
+        Map<Long, Long> safeCounts = directProductCounts == null ? Collections.emptyMap() : directProductCounts;
         List<CatalogDtos.CategoryDto> children = c.getChildren().stream()
                 .filter(Category::isActive)
-                .map(this::toCategoryTreeDto)
+                .map(child -> toCategoryTreeDto(child, safeCounts))
                 .toList();
-        long directCount = productRepository.countByCategoryId(c.getId());
+        long directCount = safeCounts.getOrDefault(c.getId(), 0L);
         long childSum = children.stream().mapToLong(CatalogDtos.CategoryDto::getProductCount).sum();
         return CatalogDtos.CategoryDto.builder()
                 .id(String.valueOf(c.getId()))
@@ -226,6 +216,11 @@ public class CatalogMapper {
     }
 
     public CatalogDtos.CategoryDto toCategoryFlatDto(Category c) {
+        return toCategoryFlatDto(c, Collections.emptyMap());
+    }
+
+    public CatalogDtos.CategoryDto toCategoryFlatDto(Category c, Map<Long, Long> directProductCounts) {
+        Map<Long, Long> safeCounts = directProductCounts == null ? Collections.emptyMap() : directProductCounts;
         return CatalogDtos.CategoryDto.builder()
                 .id(String.valueOf(c.getId()))
                 .numericId(c.getId())
@@ -234,7 +229,7 @@ public class CatalogMapper {
                 .name(c.getName())
                 .slug(c.getSlug())
                 .description(c.getDescription())
-                .productCount(productRepository.countByCategoryId(c.getId()))
+                .productCount(safeCounts.getOrDefault(c.getId(), 0L))
                 .isActive(c.isActive())
                 .status(c.isActive() ? "Hoạt động" : "Ẩn")
                 .children(List.of())
@@ -258,20 +253,12 @@ public class CatalogMapper {
     }
 
     public static OrderDtos.VoucherDto toVoucherDto(Voucher v) {
-        LocalDateTime now = LocalDateTime.now();
-        String uiStatus;
-        if (v.getStatus() == VoucherStatus.CANCELLED) {
-            uiStatus = "Đã hủy";
-        } else if (v.getStatus() == VoucherStatus.EXPIRED
-                || (v.getEndDate() != null && now.isAfter(v.getEndDate()))
-                || (v.getUsageLimit() != null && v.getUsedCount() >= v.getUsageLimit())) {
-            uiStatus = "Đã kết thúc";
-        } else if (v.getStatus() == VoucherStatus.SCHEDULED
-                || (v.getStartDate() != null && now.isBefore(v.getStartDate()))) {
-            uiStatus = "Sắp diễn ra";
-        } else {
-            uiStatus = "Đang diễn ra";
-        }
+        String uiStatus = switch (v.resolvePhase(LocalDateTime.now())) {
+            case CANCELLED -> "Đã hủy";
+            case ENDED -> "Đã kết thúc";
+            case UPCOMING -> "Sắp diễn ra";
+            case RUNNING -> "Đang diễn ra";
+        };
 
         String formattedDiscount = v.getDiscountType().name().equals("PERCENTAGE")
                 ? v.getDiscountValue().stripTrailingZeros().toPlainString() + "%"

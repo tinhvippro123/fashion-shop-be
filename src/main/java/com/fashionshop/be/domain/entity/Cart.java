@@ -1,5 +1,8 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ResourceNotFoundException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -17,6 +20,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 @Entity
 @Table(name = "carts")
@@ -51,6 +55,88 @@ public class Cart extends BaseEntity {
     public void removeItem(CartItem item) {
         this.items.remove(item);
         item.assignToCart(null);
+    }
+
+    public CartItem addOrIncreaseVariant(ProductVariant variant, int requestedQuantity) {
+        if (variant == null) {
+            throw new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND);
+        }
+        variant.ensureAvailableForSale();
+        if (variant.getStock() <= 0) {
+            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK);
+        }
+
+        int normalizedQty = Math.max(1, requestedQuantity);
+        int availableStock = variant.getStock();
+        CartItem existing = findItemByVariant(variant);
+        if (existing != null) {
+            existing.increaseQuantityCapped(normalizedQty, availableStock);
+            return existing;
+        }
+
+        CartItem newItem = CartItem.builder()
+                .cart(this)
+                .variant(variant)
+                .quantity(1)
+                .build();
+        newItem.updateQuantityCapped(normalizedQty, availableStock);
+        addItem(newItem);
+        return newItem;
+    }
+
+    public void syncVariant(ProductVariant variant, int requestedQuantity, int maxPerLineCap) {
+        if (variant == null || requestedQuantity <= 0 || variant.getStock() <= 0 || !variant.isAvailableForSale()) {
+            return;
+        }
+        int maxQty = Math.min(maxPerLineCap, variant.getStock());
+        CartItem existing = findItemByVariant(variant);
+        if (existing != null) {
+            existing.updateQuantityCapped(Math.max(existing.getQuantity(), requestedQuantity), maxQty);
+        } else {
+            CartItem newItem = CartItem.builder()
+                    .cart(this)
+                    .variant(variant)
+                    .quantity(1)
+                    .build();
+            newItem.updateQuantityCapped(requestedQuantity, maxQty);
+            addItem(newItem);
+        }
+    }
+
+    public void updateItemQuantity(Long itemId, int requestedQuantity) {
+        CartItem item = findOwnedItem(itemId);
+        if (requestedQuantity <= 0) {
+            removeItem(item);
+        } else {
+            item.updateQuantityCapped(requestedQuantity, item.getVariant().getStock());
+        }
+    }
+
+    public void removeItemById(Long itemId) {
+        CartItem item = findOwnedItem(itemId);
+        removeItem(item);
+    }
+
+    private CartItem findItemByVariant(ProductVariant targetVariant) {
+        for (CartItem item : this.items) {
+            ProductVariant existingVariant = item.getVariant();
+            if (existingVariant == targetVariant
+                    || (existingVariant != null && targetVariant.getId() != null
+                    && targetVariant.getId().equals(existingVariant.getId()))) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private CartItem findOwnedItem(Long itemId) {
+        if (itemId == null) {
+            throw new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND);
+        }
+        return this.items.stream()
+                .filter(i -> Objects.equals(i.getId(), itemId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CART_ITEM_NOT_FOUND));
     }
 
     public void clear() {

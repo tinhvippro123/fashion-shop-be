@@ -4,12 +4,14 @@ import com.fashionshop.be.domain.enums.Role;
 import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ResourceNotFoundException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -19,6 +21,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 @Entity
@@ -58,6 +61,7 @@ public class User extends BaseEntity {
 
     @Getter(AccessLevel.NONE)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("isDefault DESC, id DESC")
     private List<UserAddress> addresses = new ArrayList<>();
 
     @Builder
@@ -163,6 +167,40 @@ public class User extends BaseEntity {
 
     public List<UserAddress> getAddresses() {
         return Collections.unmodifiableList(this.addresses);
+    }
+
+    public List<UserAddress> getAddressesSorted() {
+        return this.addresses.stream()
+                .sorted(Comparator.comparing(UserAddress::isDefault).reversed()
+                        .thenComparing(a -> a.getId() == null ? Long.MAX_VALUE : a.getId(), Comparator.reverseOrder()))
+                .toList();
+    }
+
+    public UserAddress findOwnedAddress(Long addressId) {
+        if (addressId == null) {
+            throw new ResourceNotFoundException(ErrorCode.ADDRESS_NOT_FOUND);
+        }
+        return this.addresses.stream()
+                .filter(a -> addressId.equals(a.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ADDRESS_NOT_FOUND));
+    }
+
+    public UserAddress updateAddress(
+            Long addressId,
+            String recipientName,
+            String phone,
+            String province,
+            String district,
+            String ward,
+            String streetAddress,
+            String fullAddress,
+            boolean requestedDefault
+    ) {
+        UserAddress target = findOwnedAddress(addressId);
+        target.updateDetails(recipientName, phone, province, district, ward, streetAddress, fullAddress);
+        target.rebalanceDefaultAmong(this.addresses, requestedDefault);
+        return target;
     }
 
     public void addAddress(UserAddress address) {

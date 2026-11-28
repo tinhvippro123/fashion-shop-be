@@ -4,12 +4,10 @@ import com.fashionshop.be.dto.AdminDtos;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.dto.response.ApiResponse;
-import com.fashionshop.be.service.AdminCustomerService;
-import com.fashionshop.be.service.AdminVoucherService;
+import com.fashionshop.be.service.AdminManagementService;
 import com.fashionshop.be.service.AnalyticsService;
 import com.fashionshop.be.service.CatalogService;
 import com.fashionshop.be.service.OrderService;
-import com.fashionshop.be.service.ReviewService;
 import com.fashionshop.be.service.StockImportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,9 +32,7 @@ public class AdminController {
     private final CatalogService catalogService;
     private final StockImportService stockImportService;
     private final OrderService orderService;
-    private final AdminVoucherService adminVoucherService;
-    private final AdminCustomerService adminCustomerService;
-    private final ReviewService reviewService;
+    private final AdminManagementService adminManagementService;
 
     // ================== ANALYTICS & DASHBOARD ==================
 
@@ -205,14 +201,14 @@ public class AdminController {
 
     @GetMapping("/vouchers")
     public ApiResponse<List<OrderDtos.VoucherDto>> getVouchers() {
-        return ApiResponse.ok(adminVoucherService.getAllVouchers());
+        return ApiResponse.ok(adminManagementService.getAllVouchers());
     }
 
     @PostMapping("/vouchers")
     public ApiResponse<OrderDtos.VoucherDto> createVoucher(
             @Valid @RequestBody OrderDtos.VoucherUpsertRequest request
     ) {
-        return ApiResponse.ok("Tạo mã giảm giá thành công", adminVoucherService.createVoucher(request));
+        return ApiResponse.ok("Tạo mã giảm giá thành công", adminManagementService.createVoucher(request));
     }
 
     @PutMapping("/vouchers/{id}")
@@ -220,7 +216,7 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody OrderDtos.VoucherUpsertRequest request
     ) {
-        return ApiResponse.ok("Cập nhật mã giảm giá thành công", adminVoucherService.updateVoucher(id, request));
+        return ApiResponse.ok("Cập nhật mã giảm giá thành công", adminManagementService.updateVoucher(id, request));
     }
 
     @PutMapping("/vouchers/{id}/action")
@@ -230,19 +226,19 @@ public class AdminController {
     ) {
         String action = body == null ? "" : body.getOrDefault("action", "");
         return ApiResponse.ok("Đã cập nhật trạng thái mã giảm giá",
-                adminVoucherService.changeVoucherAction(id, action));
+                adminManagementService.changeVoucherAction(id, action));
     }
 
     // ================== CUSTOMERS ==================
 
     @GetMapping("/customers")
     public ApiResponse<List<AdminDtos.CustomerDto>> getCustomers() {
-        return ApiResponse.ok(adminCustomerService.getAllCustomers());
+        return ApiResponse.ok(adminManagementService.getAllCustomers());
     }
 
     @GetMapping("/customers/{id}")
     public ApiResponse<AdminDtos.CustomerDto> getCustomerDetail(@PathVariable Long id) {
-        return ApiResponse.ok(adminCustomerService.getCustomerDetail(id));
+        return ApiResponse.ok(adminManagementService.getCustomerDetail(id));
     }
 
     @PutMapping("/customers/{id}/status")
@@ -252,14 +248,14 @@ public class AdminController {
     ) {
         String status = body == null ? "ACTIVE" : body.getOrDefault("status", "ACTIVE");
         return ApiResponse.ok("Cập nhật trạng thái khách hàng thành công",
-                adminCustomerService.toggleCustomerStatus(id, status));
+                adminManagementService.toggleCustomerStatus(id, status));
     }
 
     // ================== REVIEWS ==================
 
     @GetMapping("/reviews")
     public ApiResponse<List<CatalogDtos.ReviewDto>> getReviews() {
-        return ApiResponse.ok(reviewService.getAllReviews());
+        return ApiResponse.ok(adminManagementService.getAllReviews());
     }
 
     @PutMapping("/reviews/{id}/reply")
@@ -267,17 +263,17 @@ public class AdminController {
             @PathVariable Long id,
             @Valid @RequestBody AdminDtos.ReplyTextRequest request
     ) {
-        return ApiResponse.ok("Đã gửi phản hồi đánh giá", reviewService.replyReview(id, request.getReply()));
+        return ApiResponse.ok("Đã gửi phản hồi đánh giá", adminManagementService.replyReview(id, request.getReply()));
     }
 
     @PutMapping("/reviews/{id}/visibility")
     public ApiResponse<CatalogDtos.ReviewDto> toggleReviewVisibility(@PathVariable Long id) {
-        return ApiResponse.ok("Đã cập nhật hiển thị đánh giá", reviewService.toggleReviewVisibility(id));
+        return ApiResponse.ok("Đã cập nhật hiển thị đánh giá", adminManagementService.toggleReviewVisibility(id));
     }
 
     @DeleteMapping("/reviews/{id}")
     public ApiResponse<Void> deleteReview(@PathVariable Long id) {
-        reviewService.deleteReview(id);
+        adminManagementService.deleteReview(id);
         return ApiResponse.ok("Đã xóa đánh giá", null);
     }
 }

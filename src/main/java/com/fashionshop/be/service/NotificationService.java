@@ -6,6 +6,10 @@ import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.dto.NotificationDtos;
 import com.fashionshop.be.event.OrderStatusChangedEvent;
+import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
+import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.exception.UnauthorizedException;
 import com.fashionshop.be.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,8 +46,8 @@ public class NotificationService {
 
         String orderCode = order.getOrderCode() != null ? order.getOrderCode() : ("#" + order.getId());
         OrderStatus effectiveStatus = newStatus != null ? newStatus : OrderStatus.PENDING;
-        String title = effectiveStatus.formatNotificationTitle(orderCode);
-        String message = effectiveStatus.formatNotificationMessage(orderCode);
+        String title = OrderNotificationTemplates.title(effectiveStatus, orderCode);
+        String message = OrderNotificationTemplates.message(effectiveStatus, orderCode);
 
         Notification notification = Notification.builder()
                 .user(order.getUser())
@@ -71,6 +75,20 @@ public class NotificationService {
                 .stream()
                 .map(this::toDto)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public NotificationDtos.NotificationResponseDto markAsRead(User user, Long notificationId) {
+        if (user == null || user.getId() == null) {
+            throw new UnauthorizedException(ErrorCode.UNAUTHENTICATED);
+        }
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.INVALID_KEY));
+        if (notification.getUser() == null || !user.getId().equals(notification.getUser().getId())) {
+            throw new ForbiddenException(ErrorCode.FORBIDDEN);
+        }
+        notification.markAsRead();
+        return toDto(notificationRepository.save(notification));
     }
 
     @Transactional
