@@ -12,10 +12,10 @@
 
 | Tính chất | Cách hiện thực hóa trong mã nguồn `fashion-be` | Lớp / Phương thức tiêu biểu |
 | :--- | :--- | :--- |
-| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- Các thực thể bản ghi lịch sử (`OrderItem`, `StockImportItem`) không có bất kỳ `public setter` nào (Immutable Snapshot).<br>- Các thuộc tính nhạy cảm (`stock`, `costPrice`, `status`, `paymentStatus`, `usedCount`, `isRead`, `adminReply`) khóa `@Setter(AccessLevel.NONE)` và chỉ thay đổi qua phương thức nghiệp vụ.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `ProductVariant.importStock()`, `deductStock()`, `restoreStock()`<br>- `Order.transitionTo()`, `confirmOnlinePayment()`, `recalculateTotals()`<br>- `OrderItem.assignToOrder()`, `StockImportItem.assignToStockImport()`<br>- `Voucher.consumeUsage()`, `Review.reply()`, `Notification.markAsRead()` |
+| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- Các thực thể bản ghi lịch sử (`OrderItem`, `StockImportItem`) và gốc tổ hợp đơn hàng (`Order`) không lộ bất kỳ `public setter` nào.<br>- Các thuộc tính nhạy cảm (`basePrice`, `discountPercent`, `stock`, `costPrice`, `status`, `paymentStatus`, `usedCount`, `isRead`, `adminReply`) khóa `@Setter(AccessLevel.NONE)` và chỉ thay đổi qua phương thức nghiệp vụ.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductVariant.importStock()`, `deductStock()`, `restoreStock()`<br>- `Order.transitionTo()`, `confirmOnlinePayment()`, `recalculateTotals()`, `applyVoucherCode()`<br>- `OrderItem.assignToOrder()`, `StockImportItem.assignToStockImport()`<br>- `Voucher.consumeUsage()`, `Review.reply()`, `Notification.markAsRead()` |
 | **2. Kế thừa (`Inheritance`)** | - Tái sử dụng định danh `id` và dấu vết thời gian (`createdAt`, `updatedAt`, `@PrePersist`, `@PreUpdate`) qua lớp cơ sở trừu tượng `@MappedSuperclass`.<br>- Phân cấp ngoại lệ miền nghiệp vụ kế thừa từ `DomainException` và hoàn toàn độc lập với HTTP/Spring Web. | - `BaseEntity` $\leftarrow$ 21 lớp thực thể (`Product`, `Order`, `User`, `Category`...)<br>- `DomainException` $\leftarrow$ `BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException` |
 | **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo cổng thanh toán, cổng tạo URL VNPay và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
-| **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)` mà không cần biết lớp cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ và hiệu ứng chuyển trạng thái riêng. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` |
+| **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)` mà không cần biết lớp cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ và hiệu ứng chuyển trạng thái riêng; mỗi trạng thái `PaymentStatus` tự định dạng nhãn thanh toán theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED`<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
 
 ---
 
@@ -28,7 +28,7 @@
 | **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy` / `PaymentStrategy` đều thay thế hoàn toàn kiểu cha mà không làm sai lệch hợp đồng (trả về `BigDecimal >= 0` hoặc `PaymentInitResult` không `null`). |
 | **I — Interface Segregation (ISP)** | Các interface nhỏ, chuyên biệt đúng 1 mục đích: `VnPayUrlGenerator` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm). |
 | **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` (ở gói `pattern.payment`) phụ thuộc vào abstraction `VnPayUrlGenerator` thay vì phụ thuộc ngược lên lớp cụ thể `PaymentService`; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
-| **GRASP — Information Expert** | Đối tượng nắm giữ thông tin tự thực hiện phép tính trên thông tin đó: `ProductVariant.getEffectivePrice()`, `OrderItem` (tự tính `totalPrice`), `CartItem.getLineTotal()`, `StockImportItem` (tự tính `subtotal`), `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`. |
+| **GRASP — Information Expert** | Đối tượng nắm giữ thông tin tự thực hiện phép tính trên thông tin đó: `ProductVariant.getEffectivePrice()`, `OrderItem` (tự tính `totalPrice` và `getTotalCost()`), `CartItem.getLineTotal()`, `StockImportItem` (tự tính `subtotal`), `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`, `PaymentStatus.formatLabel()`. |
 
 ---
 
@@ -123,6 +123,8 @@ classDiagram
         -List~ProductColor~ productColors
         +addProductColor(ProductColor) void
         +removeProductColor(ProductColor) void
+        +updateBasePrice(BigDecimal) void
+        +updateDiscountPercent(int) void
         +getEffectivePrice() BigDecimal
         +getTotalStock() int
     }
@@ -160,6 +162,8 @@ classDiagram
         -BigDecimal totalAmount
         -List~OrderItem~ items
         +addItem(OrderItem) void
+        +applyVoucherCode(String) void
+        +attachCustomerIfAbsent(User) void
         +recalculateTotals(BigDecimal, BigDecimal) void
         +confirmOnlinePayment() void
         +transitionTo(OrderStatus, String) void
@@ -174,6 +178,7 @@ classDiagram
         -BigDecimal unitPrice
         -BigDecimal costPrice
         -BigDecimal totalPrice
+        +getTotalCost() BigDecimal
         ~assignToOrder(Order) void
     }
 

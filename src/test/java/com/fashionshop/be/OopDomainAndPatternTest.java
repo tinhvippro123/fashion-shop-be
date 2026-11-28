@@ -491,4 +491,87 @@ class OopDomainAndPatternTest {
         assertTrue(PaymentMethod.VNPAY.isOnlinePrepaid());
         assertFalse(PaymentMethod.COD.isOnlinePrepaid());
     }
+
+    @Test
+    void productOrderEncapsulationAndInformationExpertExtensionsShouldHold() {
+        // 1. Product invariants in @Builder and encapsulated pricing mutators (no raw setBasePrice / setDiscountPercent)
+        assertThrows(BusinessException.class, () -> Product.builder()
+                .name("Áo Giá Âm")
+                .slug("ao-gia-am")
+                .basePrice(new BigDecimal("-50000"))
+                .build());
+        assertThrows(BusinessException.class, () -> Product.builder()
+                .name("Áo Giảm Âm")
+                .slug("ao-giam-am")
+                .basePrice(new BigDecimal("500000"))
+                .discountPercent(-5)
+                .build());
+        assertThrows(BusinessException.class, () -> Product.builder()
+                .name("Áo Giảm Quá 100")
+                .slug("ao-giam-qua-100")
+                .basePrice(new BigDecimal("500000"))
+                .discountPercent(120)
+                .build());
+
+        boolean productHasLeakyPricingSetters = Arrays.stream(Product.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers())
+                        && (m.getName().equals("setBasePrice") || m.getName().equals("setDiscountPercent")));
+        assertFalse(productHasLeakyPricingSetters,
+                "Product must hide setBasePrice and setDiscountPercent behind validated domain methods");
+
+        Product product = Product.builder()
+                .name("Đầm Lụa Tuyết")
+                .slug("dam-lua-tuyet")
+                .basePrice(new BigDecimal("1000000"))
+                .discountPercent(10)
+                .build();
+        assertThrows(BusinessException.class, () -> product.updateBasePrice(new BigDecimal("-1")));
+        assertThrows(BusinessException.class, () -> product.updateDiscountPercent(-1));
+        assertThrows(BusinessException.class, () -> product.updateDiscountPercent(101));
+
+        product.updateBasePrice(new BigDecimal("1200000"));
+        product.updateDiscountPercent(25);
+        assertEquals(0, new BigDecimal("900000").compareTo(product.getEffectivePrice()));
+
+        // 2. Order aggregate root must expose zero declared public set* methods
+        boolean orderHasDeclaredPublicSetters = Arrays.stream(Order.class.getDeclaredMethods())
+                .anyMatch(m -> Modifier.isPublic(m.getModifiers()) && m.getName().startsWith("set"));
+        assertFalse(orderHasDeclaredPublicSetters,
+                "Order aggregate root must not declare raw public setters");
+
+        Order guestOrder = Order.builder()
+                .orderCode("ORD-ENCAP-01")
+                .recipientName("Khách Vãng Lai")
+                .recipientPhone("0901112222")
+                .shippingAddress("Quận 1, TP.HCM")
+                .paymentMethod(PaymentMethod.COD)
+                .build();
+        assertThrows(BusinessException.class, () -> guestOrder.applyVoucherCode("   "));
+        guestOrder.applyVoucherCode("  LUXE10  ");
+        assertEquals("LUXE10", guestOrder.getVoucherCode());
+
+        User memberA = User.builder().email("a@luxe.vn").passwordHash("h").fullName("Member A").build();
+        User memberB = User.builder().email("b@luxe.vn").passwordHash("h").fullName("Member B").build();
+        guestOrder.attachCustomerIfAbsent(memberA);
+        guestOrder.attachCustomerIfAbsent(memberB);
+        assertSame(memberA, guestOrder.getUser(), "attachCustomerIfAbsent must not overwrite an existing order owner");
+
+        // 3. OrderItem GRASP Information Expert: getTotalCost()
+        OrderItem itemWithCost = OrderItem.builder()
+                .productName("Áo Vest")
+                .colorName("Đen")
+                .sizeName("L")
+                .sku("VEST-DEN-L")
+                .quantity(3)
+                .unitPrice(new BigDecimal("1500000"))
+                .costPrice(new BigDecimal("650000"))
+                .build();
+        assertEquals(0, new BigDecimal("1950000").compareTo(itemWithCost.getTotalCost()));
+
+        // 4. PaymentStatus polymorphic domain policy label formatting
+        assertEquals("Chưa thanh toán (COD)", PaymentStatus.UNPAID.formatLabel(PaymentMethod.COD));
+        assertEquals("Chưa thanh toán (COD)", PaymentStatus.UNPAID.formatLabel(null));
+        assertEquals("Đã thanh toán (VNPay)", PaymentStatus.PAID.formatLabel(PaymentMethod.VNPAY));
+        assertEquals("Đã hoàn tiền", PaymentStatus.REFUNDED.formatLabel(PaymentMethod.BANK_TRANSFER));
+    }
 }

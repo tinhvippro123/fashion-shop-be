@@ -3,7 +3,7 @@ package com.fashionshop.be.service;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.enums.OrderStatus;
-import com.fashionshop.be.domain.enums.PaymentMethod;
+import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.dto.OrderDtos;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ReviewRepository;
@@ -28,14 +28,10 @@ public class OrderMapper {
     private final ReviewRepository reviewRepository;
 
     public OrderDtos.OrderResponseDto toOrderDto(Order order) {
-        String methodLabel = order.getPaymentMethod() != null
-                ? order.getPaymentMethod().getDisplayName()
-                : PaymentMethod.COD.getDisplayName();
-        String paymentLabel = switch (order.getPaymentStatus()) {
-            case PAID -> "Đã thanh toán (" + methodLabel + ")";
-            case REFUNDED -> "Đã hoàn tiền";
-            case UNPAID -> "Chưa thanh toán (" + methodLabel + ")";
-        };
+        PaymentStatus effectivePaymentStatus = order.getPaymentStatus() != null
+                ? order.getPaymentStatus()
+                : PaymentStatus.UNPAID;
+        String paymentLabel = effectivePaymentStatus.formatLabel(order.getPaymentMethod());
 
         Set<Long> reviewedProductIds = Collections.emptySet();
         if (order.getUser() != null) {

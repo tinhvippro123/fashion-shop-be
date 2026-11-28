@@ -172,10 +172,10 @@ public class AdminProductService {
         product.setCategory(category);
         product.setName(request.getName().trim());
         if (request.getPrice() != null) {
-            product.setBasePrice(request.getPrice());
+            product.updateBasePrice(request.getPrice());
         }
         if (request.getDiscountPercent() != null) {
-            product.setDiscountPercent(Math.min(100, Math.max(0, request.getDiscountPercent())));
+            product.updateDiscountPercent(Math.min(100, Math.max(0, request.getDiscountPercent())));
         }
         if (request.getDescription() != null) {
             product.setDescription(request.getDescription());

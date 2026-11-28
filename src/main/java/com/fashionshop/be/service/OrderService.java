@@ -142,7 +142,7 @@ public class OrderService {
             discountAmount = strategy.calculateDiscount(order.getSubtotal(), voucher);
             voucher.consumeUsage();
             voucherRepository.save(voucher);
-            order.setVoucherCode(voucher.getCode());
+            order.applyVoucherCode(voucher.getCode());
         }
 
         order.recalculateTotals(DEFAULT_SHIPPING_FEE, discountAmount);

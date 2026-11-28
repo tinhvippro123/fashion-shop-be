@@ -47,8 +47,7 @@ public class AnalyticsService {
 
         BigDecimal totalCogs = validOrders.stream()
                 .flatMap(o -> o.getItems().stream())
-                .map(i -> (i.getCostPrice() == null ? BigDecimal.ZERO : i.getCostPrice())
-                        .multiply(BigDecimal.valueOf(i.getQuantity())))
+                .map(OrderItem::getTotalCost)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalProfit = totalRevenue.subtract(totalCogs).max(BigDecimal.ZERO);
@@ -113,10 +112,9 @@ public class AnalyticsService {
                     .map(Order::getTotalAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal monthCost = monthOrders.stream()
-                    .flatMap(o -> o.getItems().stream())
-                    .map(it -> (it.getCostPrice() == null ? BigDecimal.ZERO : it.getCostPrice())
-                            .multiply(BigDecimal.valueOf(it.getQuantity())))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .flatMap(o -> o.getItems().stream())
+                .map(OrderItem::getTotalCost)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             chartData.add(AdminDtos.ChartPointDto.builder()
                     .name("Thg " + ym.getMonthValue())

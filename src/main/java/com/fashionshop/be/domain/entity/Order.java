@@ -20,7 +20,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -31,7 +30,6 @@ import java.util.List;
 @Entity
 @Table(name = "orders")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order extends BaseEntity {
 
@@ -58,31 +56,25 @@ public class Order extends BaseEntity {
     @Column(name = "payment_method", nullable = false, length = 30)
     private PaymentMethod paymentMethod = PaymentMethod.COD;
 
-    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", nullable = false, length = 30)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
-    @Setter(AccessLevel.NONE)
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal subtotal = BigDecimal.ZERO;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "shipping_fee", nullable = false, precision = 14, scale = 2)
     private BigDecimal shippingFee = BigDecimal.ZERO;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
     @Column(name = "voucher_code", length = 50)
     private String voucherCode;
 
-    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private OrderStatus status = OrderStatus.PENDING;
@@ -90,28 +82,22 @@ public class Order extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String note;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_at")
     private LocalDateTime confirmedAt;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "shipping_at")
     private LocalDateTime shippingAt;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<OrderItem> items = new ArrayList<>();
@@ -170,6 +156,19 @@ public class Order extends BaseEntity {
     public void addItem(OrderItem item) {
         item.assignToOrder(this);
         this.items.add(item);
+    }
+
+    public void applyVoucherCode(String code) {
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(ErrorCode.VOUCHER_NOT_FOUND);
+        }
+        this.voucherCode = code.trim();
+    }
+
+    public void attachCustomerIfAbsent(User customer) {
+        if (this.user == null && customer != null) {
+            this.user = customer;
+        }
     }
 
     public void recalculateTotals(BigDecimal shipping, BigDecimal discount) {

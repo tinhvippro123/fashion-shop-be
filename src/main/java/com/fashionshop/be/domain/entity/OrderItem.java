@@ -113,4 +113,9 @@ public class OrderItem extends BaseEntity {
     void assignToOrder(Order order) {
         this.order = order;
     }
+
+    public BigDecimal getTotalCost() {
+        BigDecimal resolvedCost = this.costPrice != null ? this.costPrice : BigDecimal.ZERO;
+        return resolvedCost.multiply(BigDecimal.valueOf(this.quantity));
+    }
 }

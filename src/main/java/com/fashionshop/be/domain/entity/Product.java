@@ -1,5 +1,7 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,9 +46,11 @@ public class Product extends BaseEntity {
     @Column(length = 100)
     private String brand = "LUXE";
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "base_price", nullable = false, precision = 14, scale = 2)
     private BigDecimal basePrice;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "discount_percent", nullable = false)
     private int discountPercent = 0;
 
@@ -90,13 +94,18 @@ public class Product extends BaseEntity {
             Boolean isBestSeller,
             Boolean isActive
     ) {
+        BigDecimal resolvedBasePrice = basePrice == null ? BigDecimal.ZERO : basePrice;
+        int resolvedDiscount = discountPercent == null ? 0 : discountPercent;
+        validateBasePrice(resolvedBasePrice);
+        validateDiscountPercent(resolvedDiscount);
+
         this.category = category;
         this.name = name;
         this.slug = slug;
         this.skuPrefix = skuPrefix;
         this.brand = (brand == null || brand.isBlank()) ? "LUXE" : brand;
-        this.basePrice = basePrice;
-        this.discountPercent = discountPercent == null ? 0 : discountPercent;
+        this.basePrice = resolvedBasePrice;
+        this.discountPercent = resolvedDiscount;
         this.description = description;
         this.material = material;
         this.careInstructions = careInstructions;
@@ -104,6 +113,28 @@ public class Product extends BaseEntity {
         this.isBestSeller = Boolean.TRUE.equals(isBestSeller);
         this.isActive = isActive == null || isActive;
         this.productColors = new ArrayList<>();
+    }
+
+    private static void validateBasePrice(BigDecimal price) {
+        if (price == null || price.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ErrorCode.INVALID_PRICE);
+        }
+    }
+
+    private static void validateDiscountPercent(int discountPercent) {
+        if (discountPercent < 0 || discountPercent > 100) {
+            throw new BusinessException(ErrorCode.INVALID_PRICE);
+        }
+    }
+
+    public void updateBasePrice(BigDecimal newBasePrice) {
+        validateBasePrice(newBasePrice);
+        this.basePrice = newBasePrice;
+    }
+
+    public void updateDiscountPercent(int newDiscountPercent) {
+        validateDiscountPercent(newDiscountPercent);
+        this.discountPercent = newDiscountPercent;
     }
 
     public List<ProductColor> getProductColors() {

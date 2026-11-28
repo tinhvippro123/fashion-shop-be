@@ -566,7 +566,7 @@ public class DataInitializer implements CommandLineRunner {
                 if (user == null && order.getRecipientEmail() != null && !order.getRecipientEmail().isBlank()) {
                     user = userRepository.findByEmailIgnoreCase(order.getRecipientEmail().trim()).orElse(null);
                     if (user != null) {
-                        order.setUser(user);
+                        order.attachCustomerIfAbsent(user);
                         orderRepository.save(order);
                     }
                 }
