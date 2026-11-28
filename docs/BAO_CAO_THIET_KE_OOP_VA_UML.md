@@ -132,8 +132,8 @@ flowchart LR
 | **Tác nhân (Actors)** | Cổng thanh toán VNPay / Trình duyệt Khách hàng. |
 | **Tiền điều kiện (Preconditions)** | Đơn hàng đã tồn tại với `paymentMethod = VNPAY`, chưa bị hủy (`status != CANCELLED`). |
 | **Hậu điều kiện (Postconditions)** | Chữ ký HMAC-SHA512 hợp lệ; `Order` chuyển `paymentStatus = PAID`, `status = PROCESSING`, ghi nhận `confirmedAt`; sự kiện `OrderStatusChangedEvent` được phát tới `NotificationService`. |
-| **Luồng sự kiện chính (Main Flow)** | 1. Cổng VNPay chuyển hướng về `/api/payment/vnpay/callback` kèm các tham số `vnp_*` và `vnp_SecureHash`.<br>2. `PaymentService.verifyVnPayCallback()` băm lại toàn bộ trường `vnp_*` bằng thuật toán HMAC-SHA512 và đối chiếu với `vnp_SecureHash`.<br>3. Khi `vnp_ResponseCode == "00"`, hệ thống nạp `Order` và gọi phương thức miền `order.confirmOnlinePayment()`.<br>4. `Order` cập nhật `paymentStatus = PAID` và ủy quyền sang máy trạng thái `transitionTo(OrderStatus.PROCESSING, null)` để đóng dấu `confirmedAt`.<br>5. `PaymentService` phát `OrderStatusChangedEvent(savedOrder, PROCESSING)` qua `ApplicationEventPublisher`. |
-| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Thiếu hoặc sai chữ ký HMAC-SHA512):** Ném `BusinessException(VNPAY_SIGNATURE_MISSING / VNPAY_SIGNATURE_INVALID)` $\rightarrow$ Từ chối cập nhật đơn.<br>- **E2 (Giao dịch bị hủy ở cổng ngân hàng, mã khác `"00"`):** Giữ nguyên đơn ở trạng thái `PENDING` + `UNPAID` để khách có thể thanh toán lại hoặc hủy đơn chưa thanh toán (`cancelUnpaidCheckout`).<br>- **E3 (Callback trùng lặp nhiều lần):** `Order.confirmOnlinePayment()` kiểm tra `paymentStatus == PAID` và thoát an toàn (Idempotent), không phát trùng sự kiện. |
+| **Luồng sự kiện chính (Main Flow)** | 1. Cổng VNPay chuyển hướng về `/api/payment/vnpay/callback` kèm các tham số `vnp_*` và `vnp_SecureHash`.<br>2. `PaymentService.verifyVnPayCallback()` ủy quyền cho cổng `VnPaySignatureVerifier` băm lại toàn bộ trường `vnp_*` bằng HMAC-SHA512 và đối chiếu với `vnp_SecureHash`.<br>3. Khi `vnp_ResponseCode == "00"`, hệ thống nạp `Order`, quy đổi `vnp_Amount / 100` sang `paidAmount` và gọi phương thức miền `order.confirmOnlinePayment(paidAmount)`.<br>4. `Order` kiểm tra bất biến `paidAmount == totalAmount`, cập nhật `paymentStatus = PAID` và ủy quyền sang máy trạng thái `transitionTo(OrderStatus.PROCESSING, null)` để đóng dấu `confirmedAt`.<br>5. `PaymentService` phát `OrderStatusChangedEvent(savedOrder, PROCESSING)` qua `ApplicationEventPublisher`. |
+| **Luồng ngoại lệ (Exception Flows)** | - **E1 (Thiếu hoặc sai chữ ký HMAC-SHA512):** Ném `BusinessException(VNPAY_SIGNATURE_MISSING / VNPAY_SIGNATURE_INVALID)` $\rightarrow$ Từ chối cập nhật đơn.<br>- **E2 (Số tiền callback lệch với tổng đơn hàng):** `Order.confirmOnlinePayment(paidAmount)` ném `BusinessException(PAYMENT_AMOUNT_MISMATCH)` $\rightarrow$ Rollback giao dịch.<br>- **E3 (Giao dịch bị hủy ở cổng ngân hàng, mã khác `"00"`):** Giữ nguyên đơn ở trạng thái `PENDING` + `UNPAID` để khách có thể thanh toán lại hoặc hủy đơn chưa thanh toán (`cancelUnpaidCheckout`).<br>- **E4 (Callback trùng lặp nhiều lần):** `Order.confirmOnlinePayment(...)` kiểm tra `paymentStatus == PAID` và thoát an toàn (Idempotent), không phát trùng sự kiện. |
 
 #### Đặc tả UC10: Lập Phiếu Nhập Kho ERP & Tính Giá Vốn Bình Quân Gia Quyền (WAC)
 
@@ -357,6 +357,7 @@ classDiagram
         +ensurePayableBy(User, String) void
         +recalculateTotals(BigDecimal, BigDecimal) void
         +confirmOnlinePayment() void
+        +confirmOnlinePayment(BigDecimal) void
         +resolveConfirmedAt() LocalDateTime
         +resolveShippingAt() LocalDateTime
         +resolveCompletedAt() LocalDateTime
@@ -706,8 +707,8 @@ sequenceDiagram
     VGA-->>PS: Hợp lệ (hoặc ném VNPAY_SIGNATURE_INVALID)
 
     alt Chữ ký khớp & vnp_ResponseCode == "00"
-        PS->>O: confirmOnlinePayment()
-        O->>O: paymentStatus = PAID
+        PS->>O: confirmOnlinePayment(paidAmount)
+        O->>O: Kiểm tra paidAmount == totalAmount & paymentStatus = PAID
         O->>OS_Enum: transitionTo(PROCESSING, null) -> applyEntryEffects()
         OS_Enum->>O: onEnterProcessing(now) [ghi confirmedAt]
         PS->>Bus: publishEvent(OrderStatusChangedEvent(order, PROCESSING))
@@ -843,17 +844,45 @@ stateDiagram-v2
 
 ---
 
-## 7. Gợi Ý Trả Lời Nhanh Khi Giảng Viên Hỏi Vấn Đáp Môn OOSD
+## 7. Bộ Câu Hỏi – Đáp Bảo Vệ Vấn Đáp Chuyên Sâu Môn OOSD (Theo Nguyên Lý & Từng Sơ Đồ UML)
+
+### 7.1. Nhóm câu hỏi về Tư duy Hướng đối tượng, SOLID, GRASP & Design Patterns
 
 1. ***"Tại sao dự án của em là Hướng đối tượng thực sự chứ không phải lập trình thủ tục trên Spring Boot?"***
-   - **Trả lời:** Trong đồ án này, tầng `Service` chỉ đóng vai trò **Application Coordinator** (quản lý giao dịch `@Transactional`, khóa dòng CSDL, phát sự kiện), còn **logic nghiệp vụ cốt lõi và bảo vệ bất biến nằm trong chính 21 Domain Entity (Rich Domain Model)**: toàn bộ thực thể không có `public setter`; `ProductVariant` tự tính giá vốn bình quân gia quyền (WAC) và chặn âm kho; `Order` tự tính tổng tiền và kiểm soát máy trạng thái; `OrderItem` là bản ghi lịch sử bất biến tự hoàn kho khi hủy đơn; `User` là Aggregate Root kiểm soát tính duy nhất của địa chỉ mặc định; `Category` tự duyệt đệ quy cây danh mục.
+   - **Trả lời:** Trong đồ án này, tầng `Service` chỉ đóng vai trò **Application Coordinator** (quản lý giao dịch `@Transactional`, khóa dòng CSDL, phát sự kiện), còn **logic nghiệp vụ cốt lõi và bảo vệ bất biến nằm trong chính 21 Domain Entity (Rich Domain Model)**: toàn bộ thực thể không có `public setter`; `ProductVariant` tự tính giá vốn bình quân gia quyền (WAC) và chặn âm kho; `Order` tự tính tổng tiền, đối chiếu số tiền thanh toán online và kiểm soát máy trạng thái; `OrderItem` là bản ghi lịch sử bất biến tự hoàn kho khi hủy đơn; `User` là Aggregate Root kiểm soát tính duy nhất của địa chỉ mặc định; `Category` tự duyệt đệ quy cây danh mục.
 2. ***"Nếu thầy yêu cầu thêm loại khuyến mãi 'Mua từ 1 triệu giảm tối đa phí ship' hoặc thêm cổng thanh toán MoMo thì em sửa ở đâu?"***
-   - **Trả lời:** Nhờ áp dụng **Strategy + Registry Factory** theo nguyên lý **Open/Closed (OCP)** và **Dependency Inversion (DIP)**, em chỉ cần khai báo thêm hằng trong `enum` (cùng quy tắc `validateTerms()` nếu là `DiscountType`) và tạo một lớp `@Component` mới thực thi `DiscountStrategy` hoặc `PaymentStrategy`. Spring tự động đăng ký lớp mới vào `EnumMap` của Factory mà **không cần sửa lại `OrderService` hay Factory cũ**.
+   - **Trả lời:** Nhờ áp dụng **Strategy + Registry Factory** theo nguyên lý **Open/Closed (OCP)** và **Dependency Inversion (DIP)**, em chỉ cần khai báo thêm hằng trong `enum` (cùng quy tắc `validateTerms()` / `formatBenefit()` nếu là `DiscountType`) và tạo một lớp `@Component` mới thực thi `DiscountStrategy` hoặc `PaymentStrategy`. Spring tự động đăng ký lớp mới vào `EnumMap` của Factory mà **không cần sửa lại `OrderService` hay Factory cũ**.
 3. ***"Tại sao khi đơn hàng chuyển trạng thái hoàn tất, `OrderService` không gọi thẳng `EmailService.sendEmail()`?"***
    - **Trả lời:** Để đảm bảo **Low Coupling (GRASP)** và **Single Responsibility (SOLID)** thông qua **Observer Pattern**: `OrderService` và `PaymentService` chỉ phát sự kiện bất biến `OrderStatusChangedEvent`, còn `NotificationService` và `EmailService` tự đăng ký `@EventListener` độc lập. Nếu sau này thêm tích hợp cộng điểm thành viên hoặc bắn tin nhắn Zalo OA, `OrderService` hoàn toàn không phải sửa đổi.
 4. ***"Ngoài `BaseEntity` và `DomainException`, tại sao em không cho `Admin` và `Customer` kế thừa từ `User`, hoặc `PercentVoucher` kế thừa từ `Voucher`?"***
-   - **Trả lời:** Đồ án vận dụng nguyên lý thiết kế kinh điển của Gang of Four: **Ưu tiên Hợp thành hơn Kế thừa (*Favor Composition over Inheritance*)**. Nếu tách `Admin` và `Customer` thành hai lớp kế thừa riêng biệt trong CSDL, khi nâng quyền tài khoản sẽ phải xóa bản ghi cũ tạo bản ghi mới làm gãy khóa ngoại lịch sử đơn hàng; việc gắn thuộc tính `Role` giúp thay đổi vai trò linh hoạt mà bảo toàn định danh (`Identity`). Tương tự, với `Voucher` và `Order`, phần thuật toán biến đổi được tách sang `DiscountStrategy`, `PaymentStrategy` và máy trạng thái `OrderStatus` giúp mở rộng linh hoạt theo nguyên lý **OCP** mà không làm phình to cây kế thừa JPA.
+   - **Trả lời:** Đồ án vận dụng nguyên lý kinh điển của Gang of Four: **Ưu tiên Hợp thành hơn Kế thừa (*Favor Composition over Inheritance*)**. Nếu tách `Admin` và `Customer` thành hai lớp kế thừa riêng biệt trong CSDL, khi nâng quyền tài khoản sẽ phải xóa bản ghi cũ tạo bản ghi mới làm gãy khóa ngoại lịch sử đơn hàng; việc gắn thuộc tính `Role` giúp thay đổi vai trò linh hoạt mà bảo toàn định danh (`Identity`). Tương tự, với `Voucher` và `Order`, phần thuật toán biến đổi được tách sang `DiscountStrategy`, `PaymentStrategy` và máy trạng thái `OrderStatus` giúp mở rộng linh hoạt theo nguyên lý **OCP** mà không làm phình to cây kế thừa JPA.
 5. ***"Tại sao trong gói `dto` lại dùng `@Data` (có setter) trong khi gói `domain.entity` tuyệt đối cấm public setter?"***
    - **Trả lời:** Theo kiến trúc phân tầng của Martin Fowler (*Patterns of Enterprise Application Architecture*), **DTO (Data Transfer Object)** chỉ là cấu trúc vận chuyển dữ liệu tuần tự hóa JSON ở biên mạng (không mang trạng thái sống của miền nghiệp vụ), cần setter/constructor cho bộ giải mã Jackson và kiểm tra cú pháp `@Valid`. Ngược lại, **Domain Entity** đại diện cho các đối tượng nghiệp vụ có vòng đời và bất biến nội tại (như số dư kho, trạng thái đơn, giá vốn), nên bắt buộc khóa kín `setter` để không ai có thể làm hỏng dữ liệu từ bên ngoài.
-6. ***"Nếu hệ thống mở rộng lên nhiều server (Scale-out) và không lưu OTP trên RAM được nữa thì sửa `AuthService` thế nào?"***
-   - **Trả lời:** Em đã áp dụng **Dependency Inversion Principle (DIP)**: `AuthService` chỉ phụ thuộc vào interface `OtpService`, còn `InMemoryOtpService` chỉ là một cài đặt hạ tầng hiện tại. Khi chuyển sang Redis phân tán, em chỉ cần viết lớp `RedisOtpService implements OtpService` mà không phải sửa bất kỳ dòng code nào trong `AuthService`.
+6. ***"Tại sao khi hủy đơn hàng, việc hoàn tồn kho nằm bên trong thực thể `Order`, còn việc hoàn lượt sử dụng `Voucher` lại nằm ở `OrderService`?"***
+   - **Trả lời:** Thiết kế này tuân thủ ranh giới **Aggregate** trong Domain-Driven Design (DDD): `Order` chứa trực tiếp danh sách thành phần `OrderItem` (quan hệ Composition), và `OrderItem` giữ tham chiếu tới `ProductVariant` nên `Order` đủ thông tin để ủy quyền hoàn kho. Ngược lại, `Order` và `Voucher` là **hai Aggregate độc lập** (chỉ liên kết lỏng qua chuỗi `voucherCode` thay vì khóa cứng thực thể `Voucher`), nên việc điều phối tính nhất quán giữa hai Aggregate khác nhau thuộc trách nhiệm của tầng điều phối `OrderService`.
+7. ***"Nếu hệ thống mở rộng lên nhiều server (Scale-out), cần lưu OTP trên Redis, xác thực chữ ký RSA thật từ Google JWKS, hoặc lọc 100.000 sản phẩm dưới CSDL thì kiến trúc hiện tại đáp ứng thế nào?"***
+   - **Trả lời:**
+     - Với OTP & Google OAuth: `AuthService` chỉ phụ thuộc vào hai cổng trừu tượng `OtpService` và `GoogleTokenVerifier` (**DIP & Adapter Pattern**). Khi lên Production, chỉ cần bổ sung `RedisOtpService` và `GoogleJwksTokenVerifier` mà không sửa bất kỳ dòng code nào của `AuthService`.
+     - Với bộ lọc danh mục lớn: Hiện tại quy mô dữ liệu cửa hàng thời trang vừa phải nên lọc qua Stream để tận dụng trực tiếp hành vi hướng đối tượng trên Domain (`getEffectivePrice()`, `belongsToRoot()`). Khi mở rộng quy mô lớn, tầng Repository có thể bổ sung `JpaSpecificationExecutor<Product>` theo **Specification Pattern** mà vẫn giữ nguyên giao diện của `CatalogService` Facade.
+
+---
+
+### 7.2. Nhóm câu hỏi bảo vệ trực tiếp trên từng loại Sơ đồ UML
+
+8. **Use Case Diagram:** ***"Phân biệt quan hệ `<<include>>` và `<<extend>>` trong sơ đồ đặt hàng `UC03` của em?"***
+   - **Trả lời:**
+     - `<<include>>` dùng cho hành vi **bắt buộc luôn luôn thực thi** mỗi khi ca sử dụng cơ sở chạy, nên mũi tên đi **từ Use Case gốc sang Use Case bị bao hàm**: ví dụ `UC03 (Đặt hàng)` `<<include>>` `UC3A (Kiểm tra mở bán & Trừ tồn kho biến thể)` — mọi đơn hàng đều bắt buộc kiểm tra và trừ kho.
+     - `<<extend>>` dùng cho hành vi **tùy chọn có điều kiện**, nên mũi tên đi **từ Use Case mở rộng chĩa ngược vào Use Case gốc**: ví dụ `UC3B (Áp dụng mã giảm giá Voucher)` và `UC3C (Thanh toán trực tuyến VNPay)` `<<extend>>` `UC03`, vì khách có thể đặt hàng COD không dùng mã giảm giá mà đơn hàng vẫn hợp lệ.
+9. **Class Diagram:** ***"Tại sao giữa `Order` – `OrderItem` em vẽ hình thoi đặc (Composition `*--`), còn giữa `Category` cha – con em vẽ hình thoi rỗng (Aggregation `o--`), và giữa `OrderItem` – `ProductVariant` là mũi tên liên kết (`-->`)?"***
+   - **Trả lời:**
+     - `Order *-- OrderItem` (và `Product *-- ProductColor *-- ProductVariant`, `User *-- UserAddress`) là **Composition (Hợp thành chặt)**: vòng đời phần tử con phụ thuộc tuyệt đối vào Aggregate cha (`cascade = CascadeType.ALL, orphanRemoval = true`); xóa `Order` thì các dòng `OrderItem` không còn ý nghĩa tồn tại độc lập.
+     - `Category o-- Category` biểu diễn cấu trúc đệ quy **Composite Pattern** (danh mục cha tập hợp các danh mục con).
+     - `OrderItem --> ProductVariant` chỉ là **Association một chiều (Liên kết tham chiếu)**: `OrderItem` đã lưu chụp cứng (`snapshot`) tên sản phẩm, màu, size, `sku`, `unitPrice`, `costPrice` tại thời điểm mua để dù sau này sản phẩm đổi giá thì hóa đơn lịch sử vẫn bất biến.
+10. **Sequence Diagram:** ***"Trong Sequence Diagram Đặt hàng và Callback VNPay, nếu 2 khách cùng bấm mua 1 chiếc áo cuối cùng hoặc cổng VNPay bắn callback 2 lần liên tiếp thì điều gì xảy ra?"***
+    - **Trả lời:**
+      - Khi 2 khách cùng đặt chiếc áo cuối cùng: bước `findByIdForUpdate(variantId)` sử dụng khóa bi quan `PESSIMISTIC_WRITE` (`SELECT ... FOR UPDATE`) xếp hàng giao dịch tại CSDL; giao dịch đầu trừ `stock` về `0`, giao dịch thứ hai vào `variant.deductStock(qty)` thấy `stock < qty` sẽ ném `BusinessException(INSUFFICIENT_STOCK)` và rollback an toàn, chống bán lố (*Overselling*).
+      - Khi VNPay gọi callback 2 lần hoặc bị giả mạo tham số tiền: `VnPayGatewayAdapter` kiểm chứng chữ ký số HMAC-SHA512 trước, sau đó `Order.confirmOnlinePayment(paidAmount)` kiểm tra khớp `paidAmount == totalAmount` và kiểm tra tính **lũy đẳng (Idempotency)**: nếu `paymentStatus == PAID` thì thoát êm mà không chuyển trạng thái hay bắn trùng thông báo `OrderStatusChangedEvent` lần thứ hai.
+11. **State Machine Diagram:** ***"Tại sao em cài đặt State Pattern bằng hằng `enum OrderStatus` đa hình kết hợp `StateTransitionTarget` thay vì tách thành 5 class `PendingState`, `ProcessingState`... rời bên ngoài?"***
+    - **Trả lời:** Trong Java hiện đại, mỗi hằng của `enum` thực chất là một lớp con singleton kế thừa `OrderStatus` và ghi đè đa hình `allowedNextStatuses()` cùng `applyEntryEffects(...)`. Kết hợp với interface `StateTransitionTarget` được cài đặt ẩn (`private`) ngay trong `Order`, thiết kế này đạt trọn vẹn lợi ích đa hình của GoF State Pattern (loại bỏ `switch-case` trạng thái rải rác) đồng thời giữ kín các trường thời gian (`confirmedAt`, `shippingAt`, `completedAt`, `cancelledAt`) bên trong `Order`, không phải mở `public setter` cho các lớp State bên ngoài chọc vào.
+12. **Facade Pattern:** ***"Tại sao `AdminController` gọi qua `AdminManagementService` (Facade), còn `BannerController` và `ContactController` lại gọi thẳng `BannerService` và `ContactService`?"***
+    - **Trả lời:** Phân hệ ERP & Bán hàng cốt lõi (Sản phẩm, Biến thể, Danh mục, Màu/Size, Nhập kho WAC, Đơn hàng, Voucher, Khách hàng, Đánh giá, Thống kê) có sự liên kết chéo chặt chẽ nên được gom sau mặt tiền thống nhất `AdminManagementService` (**GoF Facade**) để giảm độ ghép nối cho `AdminController`. Trong khi đó, Banner quảng cáo và Liên hệ CSKH là hai module CMS/Hỗ trợ độc lập theo chiều dọc (*Vertical Slice*), mỗi module đều phục vụ cả endpoint công khai lẫn quản trị nên tách Controller – Service riêng giúp đảm bảo tính gắn kết cao (**High Cohesion**).

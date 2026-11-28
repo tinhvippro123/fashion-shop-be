@@ -89,6 +89,7 @@ public enum ErrorCode {
     CONTACT_NOT_FOUND("Yêu cầu liên hệ không tồn tại"),
     CONTACT_REPLY_EMPTY("Nội dung phản hồi không được để trống"),
     PAYMENT_INVALID("Đơn hàng không hợp lệ để tạo liên kết thanh toán"),
+    PAYMENT_AMOUNT_MISMATCH("Số tiền giao dịch thanh toán không khớp với tổng giá trị đơn hàng"),
     VNPAY_SIGNATURE_MISSING("Thiếu chữ ký số bảo mật từ VNPay"),
     VNPAY_SIGNATURE_INVALID("Chữ ký số VNPay không hợp lệ");
 

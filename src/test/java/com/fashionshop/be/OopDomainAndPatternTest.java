@@ -1075,7 +1075,27 @@ class OopDomainAndPatternTest {
         assertEquals(ErrorCode.ORDER_PHONE_MISMATCH,
                 assertThrows(BusinessException.class, () -> guestOrder.ensurePayableBy(null, "0999999999")).getErrorCode());
 
-        // confirmOnlinePayment guards & idempotency
+        // confirmOnlinePayment guards, paid-amount invariant & idempotency
+        Order pricedVnpOrder = Order.builder()
+                .orderCode("ORD-261128-AMT00001")
+                .recipientName("VNPay Buyer")
+                .recipientPhone("0912345678")
+                .shippingAddress("2 Hai Bà Trưng, Hà Nội")
+                .paymentMethod(PaymentMethod.VNPAY)
+                .totalAmount(new BigDecimal("650000.00"))
+                .build();
+        assertEquals(ErrorCode.PAYMENT_AMOUNT_MISMATCH,
+                assertThrows(BusinessException.class, () -> pricedVnpOrder.confirmOnlinePayment(null)).getErrorCode());
+        assertEquals(ErrorCode.PAYMENT_AMOUNT_MISMATCH,
+                assertThrows(BusinessException.class,
+                        () -> pricedVnpOrder.confirmOnlinePayment(new BigDecimal("640000"))).getErrorCode());
+        assertEquals(PaymentStatus.UNPAID, pricedVnpOrder.getPaymentStatus());
+        assertEquals(OrderStatus.PENDING, pricedVnpOrder.getStatus());
+
+        pricedVnpOrder.confirmOnlinePayment(new BigDecimal("650000"));
+        assertEquals(PaymentStatus.PAID, pricedVnpOrder.getPaymentStatus());
+        assertEquals(OrderStatus.PROCESSING, pricedVnpOrder.getStatus());
+
         Order codOrder = Order.builder()
                 .orderCode("ORD-261128-COD00001")
                 .recipientName("COD User")

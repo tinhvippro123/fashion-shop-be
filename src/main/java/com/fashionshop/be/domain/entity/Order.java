@@ -244,11 +244,19 @@ public class Order extends BaseEntity {
     }
 
     public void confirmOnlinePayment() {
+        confirmOnlinePayment(this.totalAmount);
+    }
+
+    public void confirmOnlinePayment(BigDecimal paidAmount) {
         if (this.paymentMethod == null || !this.paymentMethod.isOnlinePrepaid()) {
             throw new BusinessException(ErrorCode.PAYMENT_INVALID);
         }
         if (this.status == OrderStatus.CANCELLED) {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);
+        }
+        BigDecimal expectedTotal = this.totalAmount != null ? this.totalAmount : BigDecimal.ZERO;
+        if (paidAmount == null || paidAmount.compareTo(expectedTotal) != 0) {
+            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH);
         }
         if (this.paymentStatus == PaymentStatus.PAID) {
             return;

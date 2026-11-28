@@ -63,13 +63,7 @@ public class PaymentService {
         String payDate = queryParams.get("vnp_PayDate");
         String amountStr = queryParams.get("vnp_Amount");
 
-        BigDecimal rawAmount = BigDecimal.ZERO;
-        if (amountStr != null) {
-            try {
-                rawAmount = new BigDecimal(amountStr).divide(BigDecimal.valueOf(100));
-            } catch (Exception ignored) {
-            }
-        }
+        BigDecimal paidAmount = parseVnPayAmount(amountStr);
 
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
@@ -77,8 +71,8 @@ public class PaymentService {
         boolean isSuccess = "00".equals(responseCode);
 
         if (isSuccess) {
-            order = confirmPaymentAndPublishIfTransitioned(order);
-            log.info("VNPay payment successful for order {}. Amount={}", orderCode, rawAmount);
+            order = confirmPaymentAndPublishIfTransitioned(order, paidAmount);
+            log.info("VNPay payment successful for order {}. Amount={}", orderCode, paidAmount);
         } else {
             log.warn("VNPay payment failed or cancelled for order {}. ResponseCode={}", orderCode, responseCode);
         }
@@ -87,7 +81,7 @@ public class PaymentService {
                 .success(isSuccess)
                 .orderCode(orderCode)
                 .orderId(order.getId())
-                .amount(rawAmount.compareTo(BigDecimal.ZERO) > 0 ? rawAmount : order.getTotalAmount())
+                .amount(paidAmount != null && paidAmount.compareTo(BigDecimal.ZERO) > 0 ? paidAmount : order.getTotalAmount())
                 .bankCode(bankCode)
                 .transactionNo(transactionNo)
                 .responseCode(responseCode)
@@ -109,7 +103,7 @@ public class PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
 
         order.ensurePayableBy(securityUtils.getCurrentUserOptional().orElse(null), phone);
-        Order saved = confirmPaymentAndPublishIfTransitioned(order);
+        Order saved = confirmPaymentAndPublishIfTransitioned(order, order.getTotalAmount());
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
         String nowStr = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(formatter);
@@ -130,9 +124,20 @@ public class PaymentService {
                 .build();
     }
 
-    private Order confirmPaymentAndPublishIfTransitioned(Order order) {
+    private BigDecimal parseVnPayAmount(String amountStr) {
+        if (amountStr == null || amountStr.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(amountStr.trim()).divide(BigDecimal.valueOf(100));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private Order confirmPaymentAndPublishIfTransitioned(Order order, BigDecimal paidAmount) {
         OrderStatus previousStatus = order.getStatus();
-        order.confirmOnlinePayment();
+        order.confirmOnlinePayment(paidAmount);
         Order saved = orderRepository.save(order);
         if (previousStatus != saved.getStatus()) {
             try {

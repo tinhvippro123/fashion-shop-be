@@ -47,6 +47,9 @@ public class NotificationIntegrationTest {
     private com.fashionshop.be.service.PaymentService paymentService;
 
     @Autowired
+    private com.fashionshop.be.config.VnPayConfig vnPayConfig;
+
+    @Autowired
     private ApplicationEventPublisher eventPublisher;
 
     @Test
@@ -191,5 +194,63 @@ public class NotificationIntegrationTest {
         assertTrue(updatedDto.isRead());
         assertNotNull(updatedDto.getReadAt());
         assertEquals(1, notificationService.getUnreadCount(owner));
+    }
+
+    @Test
+    @Transactional
+    void vnPaySignedCallbackShouldRejectMismatchedAmountAndConfirmExactAmount() {
+        User user = userRepository.save(User.builder()
+                .email("vnpay_amt_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
+                .passwordHash("password123")
+                .fullName("VNPay Callback Buyer")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .build());
+
+        String orderCode = "ORD-CB-" + System.currentTimeMillis();
+        orderRepository.save(Order.builder()
+                .orderCode(orderCode)
+                .user(user)
+                .status(OrderStatus.PENDING)
+                .paymentMethod(PaymentMethod.VNPAY)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .recipientName("VNPay Callback Buyer")
+                .recipientPhone("0987654321")
+                .recipientEmail(user.getEmail())
+                .shippingAddress("68 Đồng Khởi, TP.HCM")
+                .subtotal(new BigDecimal("700000"))
+                .shippingFee(new BigDecimal("30000"))
+                .totalAmount(new BigDecimal("730000"))
+                .build());
+
+        java.util.Map<String, String> tamperedFields = new java.util.HashMap<>();
+        tamperedFields.put("vnp_TxnRef", orderCode);
+        tamperedFields.put("vnp_Amount", "50000000"); // 500,000 VND != 730,000 VND
+        tamperedFields.put("vnp_ResponseCode", "00");
+        tamperedFields.put("vnp_TransactionNo", "14000001");
+        tamperedFields.put("vnp_BankCode", "NCB");
+        tamperedFields.put("vnp_PayDate", "20261128193000");
+        String tamperedHash = vnPayConfig.hashAllFields(tamperedFields);
+        tamperedFields.put("vnp_SecureHash", tamperedHash);
+
+        var mismatchEx = assertThrows(com.fashionshop.be.exception.BusinessException.class,
+                () -> paymentService.verifyVnPayCallback(tamperedFields));
+        assertEquals(com.fashionshop.be.exception.ErrorCode.PAYMENT_AMOUNT_MISMATCH, mismatchEx.getErrorCode());
+
+        java.util.Map<String, String> validFields = new java.util.HashMap<>();
+        validFields.put("vnp_TxnRef", orderCode);
+        validFields.put("vnp_Amount", "73000000"); // 730,000 VND * 100
+        validFields.put("vnp_ResponseCode", "00");
+        validFields.put("vnp_TransactionNo", "14000002");
+        validFields.put("vnp_BankCode", "NCB");
+        validFields.put("vnp_PayDate", "20261128193100");
+        validFields.put("vnp_SecureHash", vnPayConfig.hashAllFields(validFields));
+
+        var result = paymentService.verifyVnPayCallback(validFields);
+        assertTrue(result.isSuccess());
+        Order updatedOrder = orderRepository.findByOrderCodeIgnoreCase(orderCode).orElseThrow();
+        assertEquals(PaymentStatus.PAID, updatedOrder.getPaymentStatus());
+        assertEquals(OrderStatus.PROCESSING, updatedOrder.getStatus());
+        assertEquals(1, notificationService.getUnreadCount(user));
     }
 }
