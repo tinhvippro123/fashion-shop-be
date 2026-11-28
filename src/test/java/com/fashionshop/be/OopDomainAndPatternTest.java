@@ -1801,4 +1801,110 @@ class OopDomainAndPatternTest {
         assertTrue(hasIsolatedRequiresNewTemplate,
                 "NotificationService must isolate AFTER_COMMIT persistence via REQUIRES_NEW TransactionTemplate");
     }
+
+    @Test
+    void voucherTerminalStateGuardsSizeInformationExpertAndUnifiedPureMappersMustHold() throws Exception {
+        // 1. Voucher State Machine Invariants: CANCELLED is a strict terminal state matching UML diagram 6.2
+        LocalDateTime now = LocalDateTime.now();
+        Voucher cancelledVoucher = Voucher.createCampaign(
+                "TERM100",
+                "Chiến dịch hủy",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("100000"),
+                new BigDecimal("500000"),
+                null,
+                now.plusDays(1),
+                now.plusDays(7),
+                10,
+                now
+        );
+        cancelledVoucher.cancel();
+        assertEquals(VoucherStatus.CANCELLED, cancelledVoucher.getStatus());
+
+        assertEquals(ErrorCode.VOUCHER_CANCELLED,
+                assertThrows(BusinessException.class, cancelledVoucher::startNow).getErrorCode(),
+                "Terminal CANCELLED voucher must reject startNow()");
+        assertEquals(ErrorCode.VOUCHER_CANCELLED,
+                assertThrows(BusinessException.class, cancelledVoucher::endEarly).getErrorCode(),
+                "Terminal CANCELLED voucher must reject endEarly()");
+        assertEquals(ErrorCode.VOUCHER_CANCELLED,
+                assertThrows(BusinessException.class, cancelledVoucher::consumeUsage).getErrorCode(),
+                "Terminal CANCELLED voucher must reject consumeUsage()");
+        assertEquals(ErrorCode.VOUCHER_CANCELLED,
+                assertThrows(BusinessException.class, () -> cancelledVoucher.updateUsageLimit(50)).getErrorCode(),
+                "Terminal CANCELLED voucher must reject updateUsageLimit()");
+        assertEquals(ErrorCode.VOUCHER_CANCELLED,
+                assertThrows(BusinessException.class, () -> cancelledVoucher.updateDetails(
+                        "TERM100", "Sửa sau hủy", DiscountType.FIXED_AMOUNT,
+                        new BigDecimal("100000"), BigDecimal.ZERO, null,
+                        now.plusDays(1), now.plusDays(7), 20, now
+                )).getErrorCode(),
+                "Terminal CANCELLED voucher must reject updateDetails()");
+
+        // Ended/expired voucher must reject startNow() instead of resurrecting past endDate
+        Voucher endedVoucher = Voucher.createCampaign(
+                "ENDED50",
+                "Chiến dịch kết thúc sớm",
+                DiscountType.FIXED_AMOUNT,
+                new BigDecimal("50000"),
+                BigDecimal.ZERO,
+                null,
+                now.minusHours(2),
+                now.plusDays(3),
+                10,
+                now
+        );
+        endedVoucher.endEarly();
+        assertEquals(VoucherStatus.EXPIRED, endedVoucher.getStatus());
+        assertEquals(ErrorCode.VOUCHER_EXPIRED,
+                assertThrows(BusinessException.class, endedVoucher::startNow).getErrorCode(),
+                "Expired voucher must reject startNow()");
+
+        // 2. GRASP Information Expert on Size: Size owns default apparel sort-order policy, removing switch from AttributeService
+        java.lang.reflect.Method sizeDefaultOrderMethod = org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> Size.class.getMethod("resolveDefaultSortOrder", String.class),
+                "Size entity must encapsulate resolveDefaultSortOrder(String) as Information Expert"
+        );
+        assertEquals(1, sizeDefaultOrderMethod.invoke(null, " xs "));
+        assertEquals(2, sizeDefaultOrderMethod.invoke(null, "s"));
+        assertEquals(3, sizeDefaultOrderMethod.invoke(null, "M"));
+        assertEquals(4, sizeDefaultOrderMethod.invoke(null, "L"));
+        assertEquals(5, sizeDefaultOrderMethod.invoke(null, "xl"));
+        assertEquals(6, sizeDefaultOrderMethod.invoke(null, "XXL"));
+        assertEquals(10, sizeDefaultOrderMethod.invoke(null, "FREESIZE"));
+
+        boolean attributeServiceHasSizeOrderHelper = Arrays.stream(com.fashionshop.be.service.AttributeService.class.getDeclaredMethods())
+                .anyMatch(m -> m.getName().equals("resolveDefaultSizeOrder"));
+        assertFalse(attributeServiceHasSizeOrderHelper,
+                "AttributeService must delegate size ordering policy to Size.resolveDefaultSortOrder(...)");
+
+        // 3. Complete Pure Mapper Cohesion: NotificationMapper, ContactMapper, BannerMapper + CatalogMapper/UserMapper extensions
+        for (String mapperFqcn : List.of(
+                "com.fashionshop.be.mapper.NotificationMapper",
+                "com.fashionshop.be.mapper.ContactMapper",
+                "com.fashionshop.be.mapper.BannerMapper"
+        )) {
+            Class<?> mapperCls = org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                    () -> Class.forName(mapperFqcn),
+                    mapperFqcn + " must exist in dedicated com.fashionshop.be.mapper package"
+            );
+            boolean hasRepoField = Arrays.stream(mapperCls.getDeclaredFields())
+                    .anyMatch(f -> f.getType().getName().startsWith("com.fashionshop.be.repository."));
+            assertFalse(hasRepoField, mapperCls.getSimpleName() + " must be a pure mapper with zero Repository dependencies");
+        }
+
+        for (Class<?> cleanedService : List.of(
+                com.fashionshop.be.service.NotificationService.class,
+                com.fashionshop.be.service.ContactService.class,
+                com.fashionshop.be.service.BannerService.class,
+                com.fashionshop.be.service.AdminCustomerService.class
+        )) {
+            boolean embedsPrivateMapper = Arrays.stream(cleanedService.getDeclaredMethods())
+                    .anyMatch(m -> m.getName().equals("toDto")
+                            || m.getName().equals("mapToDto")
+                            || m.getName().equals("buildCustomerDto"));
+            assertFalse(embedsPrivateMapper,
+                    cleanedService.getSimpleName() + " must delegate DTO transformation to com.fashionshop.be.mapper");
+        }
+    }
 }

@@ -6,6 +6,7 @@ import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.ColorRepository;
 import com.fashionshop.be.repository.ProductColorRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
@@ -34,11 +35,12 @@ public class AttributeService {
     private final ProductColorRepository productColorRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ColorHexResolver colorHexResolver;
+    private final CatalogMapper catalogMapper;
 
     @Transactional(readOnly = true)
     public List<CatalogDtos.ColorDto> getAllColors() {
         return colorRepository.findAllByOrderByIdAsc().stream()
-                .map(c -> CatalogDtos.ColorDto.builder().id(c.getId()).name(c.getName()).hexCode(c.getHexCode()).build())
+                .map(catalogMapper::toColorDto)
                 .toList();
     }
 
@@ -59,7 +61,7 @@ public class AttributeService {
                 .name(trimmed)
                 .hexCode(hex)
                 .build());
-        return CatalogDtos.ColorDto.builder().id(color.getId()).name(color.getName()).hexCode(color.getHexCode()).build();
+        return catalogMapper.toColorDto(color);
     }
 
     @Transactional
@@ -79,7 +81,7 @@ public class AttributeService {
         color.updateDetails(dto.getName(), dto.getHexCode());
 
         Color updated = colorRepository.save(color);
-        return CatalogDtos.ColorDto.builder().id(updated.getId()).name(updated.getName()).hexCode(updated.getHexCode()).build();
+        return catalogMapper.toColorDto(updated);
     }
 
     @Transactional
@@ -95,7 +97,7 @@ public class AttributeService {
     @Transactional(readOnly = true)
     public List<CatalogDtos.SizeDto> getAllSizes() {
         return sizeRepository.findAllByOrderBySortOrderAscIdAsc().stream()
-                .map(s -> CatalogDtos.SizeDto.builder().id(s.getId()).name(s.getName()).sortOrder(s.getSortOrder()).build())
+                .map(catalogMapper::toSizeDto)
                 .toList();
     }
 
@@ -108,9 +110,9 @@ public class AttributeService {
         if (sizeRepository.findByNameIgnoreCase(trimmed).isPresent()) {
             throw new BusinessException(ErrorCode.SIZE_ALREADY_EXISTS);
         }
-        int order = dto.getSortOrder() > 0 ? dto.getSortOrder() : 10;
+        int order = dto.getSortOrder() > 0 ? dto.getSortOrder() : Size.resolveDefaultSortOrder(trimmed);
         Size size = sizeRepository.save(Size.builder().name(trimmed).sortOrder(order).build());
-        return CatalogDtos.SizeDto.builder().id(size.getId()).name(size.getName()).sortOrder(size.getSortOrder()).build();
+        return catalogMapper.toSizeDto(size);
     }
 
     @Transactional
@@ -130,7 +132,7 @@ public class AttributeService {
         size.updateDetails(dto.getName(), dto.getSortOrder());
 
         Size updated = sizeRepository.save(size);
-        return CatalogDtos.SizeDto.builder().id(updated.getId()).name(updated.getName()).sortOrder(updated.getSortOrder()).build();
+        return catalogMapper.toSizeDto(updated);
     }
 
     @Transactional
@@ -209,7 +211,7 @@ public class AttributeService {
         String trimmed = (name == null || name.isBlank()) ? "M" : name.trim().toUpperCase(Locale.ROOT);
         return sizeRepository.findByNameIgnoreCase(trimmed)
                 .orElseGet(() -> sizeRepository.save(
-                        Size.builder().name(trimmed).sortOrder(resolveDefaultSizeOrder(trimmed)).build()
+                        Size.builder().name(trimmed).sortOrder(Size.resolveDefaultSortOrder(trimmed)).build()
                 ));
     }
 
@@ -226,23 +228,11 @@ public class AttributeService {
             String trimmed = (raw == null || raw.isBlank()) ? "M" : raw.trim().toUpperCase(Locale.ROOT);
             if (!byUpperName.containsKey(trimmed)) {
                 Size created = sizeRepository.save(
-                        Size.builder().name(trimmed).sortOrder(resolveDefaultSizeOrder(trimmed)).build()
+                        Size.builder().name(trimmed).sortOrder(Size.resolveDefaultSortOrder(trimmed)).build()
                 );
                 byUpperName.put(trimmed, created);
             }
         }
         return byUpperName;
-    }
-
-    private int resolveDefaultSizeOrder(String upperSizeName) {
-        return switch (upperSizeName) {
-            case "XS" -> 1;
-            case "S" -> 2;
-            case "M" -> 3;
-            case "L" -> 4;
-            case "XL" -> 5;
-            case "XXL" -> 6;
-            default -> 10;
-        };
     }
 }

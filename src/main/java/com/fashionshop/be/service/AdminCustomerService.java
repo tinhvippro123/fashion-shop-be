@@ -2,13 +2,12 @@ package com.fashionshop.be.service;
 
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.User;
-import com.fashionshop.be.domain.enums.CustomerTier;
 import com.fashionshop.be.domain.enums.OrderStatus;
 import com.fashionshop.be.domain.enums.Role;
-import com.fashionshop.be.domain.enums.UserStatus;
 import com.fashionshop.be.dto.AdminDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.UserMapper;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,7 @@ import java.util.Objects;
 /**
  * Single Responsibility Service:
  * Manages Admin Customer directory, spending history, tier resolution, and account status moderation
- * while reading addresses exclusively through the User Aggregate Root.
+ * while reading addresses exclusively through the User Aggregate Root and delegating DTO conversion to UserMapper.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +31,7 @@ public class AdminCustomerService {
 
     private final UserRepository userRepository;
     private final OrderRepository orderRepository;
+    private final UserMapper userMapper;
 
     private record CustomerOrderSummary(int totalOrders, BigDecimal totalSpent) {
         static final CustomerOrderSummary EMPTY = new CustomerOrderSummary(0, BigDecimal.ZERO);
@@ -49,12 +49,10 @@ public class AdminCustomerService {
                 .toList();
         Map<Long, CustomerOrderSummary> statsByUser = loadOrderSummariesByUserIds(userIds);
         return customers.stream()
-                .map(u -> buildCustomerDto(
-                        u,
-                        statsByUser.getOrDefault(u.getId(), CustomerOrderSummary.EMPTY),
-                        List.of(),
-                        List.of()
-                ))
+                .map(u -> {
+                    CustomerOrderSummary summary = statsByUser.getOrDefault(u.getId(), CustomerOrderSummary.EMPTY);
+                    return userMapper.toAdminCustomerSummaryDto(u, summary.totalOrders(), summary.totalSpent());
+                })
                 .toList();
     }
 
@@ -99,54 +97,6 @@ public class AdminCustomerService {
                 .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
                 .map(Order::getTotalAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        List<AdminDtos.CustomerAddressItemDto> addrs = user.getAddressesSorted().stream()
-                .map(a -> AdminDtos.CustomerAddressItemDto.builder()
-                        .id(a.getId())
-                        .recipientName(a.getRecipientName())
-                        .isDefault(a.isDefault())
-                        .address(a.getFullAddress())
-                        .phone(a.getPhone())
-                        .build())
-                .toList();
-
-        List<AdminDtos.CustomerOrderHistoryDto> history = userOrders.stream()
-                .map(o -> AdminDtos.CustomerOrderHistoryDto.builder()
-                        .id(o.getOrderCode())
-                        .date(SlugUtils.formatDate(o.getCreatedAt()))
-                        .status(o.getStatus().name())
-                        .total(SlugUtils.formatVnd(o.getTotalAmount()))
-                        .items(o.getItems().size())
-                        .build())
-                .toList();
-
-        return buildCustomerDto(user, new CustomerOrderSummary(userOrders.size(), totalSpent), addrs, history);
-    }
-
-    private AdminDtos.CustomerDto buildCustomerDto(
-            User user,
-            CustomerOrderSummary summary,
-            List<AdminDtos.CustomerAddressItemDto> addrs,
-            List<AdminDtos.CustomerOrderHistoryDto> history
-    ) {
-        String tier = CustomerTier.fromTotalSpent(summary.totalSpent()).getDisplayName();
-        return AdminDtos.CustomerDto.builder()
-                .id(String.valueOf(user.getId()))
-                .numericId(user.getId())
-                .name(user.getFullName())
-                .email(user.getEmail())
-                .phone(user.getPhone() == null || user.getPhone().isBlank() ? "Chưa cập nhật" : user.getPhone())
-                .gender(user.getGender() == null ? null : user.getGender().name())
-                .dateOfBirth(user.getDateOfBirth() == null ? null : user.getDateOfBirth().toString())
-                .orders(summary.totalOrders())
-                .totalOrders(summary.totalOrders())
-                .totalSpent(SlugUtils.formatVnd(summary.totalSpent()))
-                .totalSpentRaw(summary.totalSpent())
-                .tier(tier)
-                .accountStatus(user.getStatus() == null ? UserStatus.ACTIVE.name() : user.getStatus().name())
-                .joinedDate(SlugUtils.formatDate(user.getCreatedAt()))
-                .addresses(addrs)
-                .orderHistory(history)
-                .build();
+        return userMapper.toAdminCustomerDetailDto(user, userOrders, totalSpent);
     }
 }

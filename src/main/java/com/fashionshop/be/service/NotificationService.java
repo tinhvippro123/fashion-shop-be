@@ -10,6 +10,7 @@ import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.exception.ResourceNotFoundException;
 import com.fashionshop.be.exception.UnauthorizedException;
+import com.fashionshop.be.mapper.NotificationMapper;
 import com.fashionshop.be.repository.NotificationRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -30,13 +31,16 @@ import java.util.stream.Collectors;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final NotificationMapper notificationMapper;
     private final TransactionTemplate requiresNewTransactionTemplate;
 
     public NotificationService(
             NotificationRepository notificationRepository,
+            NotificationMapper notificationMapper,
             PlatformTransactionManager transactionManager
     ) {
         this.notificationRepository = notificationRepository;
+        this.notificationMapper = notificationMapper;
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.requiresNewTransactionTemplate = template;
@@ -92,7 +96,7 @@ public class NotificationService {
         if (user == null || user.getId() == null) return List.of();
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(user.getId(), PageRequest.of(0, limit))
                 .stream()
-                .map(this::toDto)
+                .map(notificationMapper::toDto)
                 .collect(Collectors.toList());
     }
 
@@ -107,25 +111,12 @@ public class NotificationService {
             throw new ForbiddenException(ErrorCode.FORBIDDEN);
         }
         notification.markAsRead();
-        return toDto(notificationRepository.save(notification));
+        return notificationMapper.toDto(notificationRepository.save(notification));
     }
 
     @Transactional
     public void markAllAsRead(User user) {
         if (user == null || user.getId() == null) return;
         notificationRepository.markAllAsReadByUserId(user.getId(), LocalDateTime.now());
-    }
-
-    private NotificationDtos.NotificationResponseDto toDto(Notification n) {
-        return NotificationDtos.NotificationResponseDto.builder()
-                .id(n.getId())
-                .title(n.getTitle())
-                .message(n.getMessage())
-                .type(n.getType())
-                .orderCode(n.getOrderCode())
-                .isRead(n.isRead())
-                .createdAt(n.getCreatedAt())
-                .readAt(n.getReadAt())
-                .build();
     }
 }

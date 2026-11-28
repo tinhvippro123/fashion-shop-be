@@ -182,6 +182,7 @@ public class Voucher extends BaseEntity {
             Integer usageLimit,
             LocalDateTime now
     ) {
+        ensureNotCancelled();
         LocalDateTime resolvedStart = startDate != null ? startDate : this.startDate;
         LocalDateTime resolvedEnd = endDate != null ? endDate : this.endDate;
         validateCampaignBounds(discountType, discountValue, minOrderValue, maxDiscountAmount, resolvedStart, resolvedEnd);
@@ -201,11 +202,18 @@ public class Voucher extends BaseEntity {
     }
 
     public void updateUsageLimit(Integer newLimit) {
+        ensureNotCancelled();
         if (newLimit != null && newLimit <= 0) {
             throw new BusinessException(ErrorCode.INVALID_QUANTITY);
         }
         this.usageLimit = newLimit;
         refreshLifecycleStatus(LocalDateTime.now());
+    }
+
+    private void ensureNotCancelled() {
+        if (isCancelled()) {
+            throw new BusinessException(ErrorCode.VOUCHER_CANCELLED);
+        }
     }
 
     private boolean isCancelled() {
@@ -267,6 +275,7 @@ public class Voucher extends BaseEntity {
     }
 
     public void consumeUsage() {
+        ensureNotCancelled();
         if (this.usageLimit != null && this.usedCount >= this.usageLimit) {
             throw new BusinessException(ErrorCode.VOUCHER_USAGE_LIMIT);
         }
@@ -291,7 +300,11 @@ public class Voucher extends BaseEntity {
     }
 
     public void startNow() {
+        ensureNotCancelled();
         LocalDateTime now = LocalDateTime.now();
+        if (hasEnded(now) || isUsageExhausted()) {
+            throw new BusinessException(ErrorCode.VOUCHER_EXPIRED);
+        }
         if (this.startDate == null || this.startDate.isAfter(now)) {
             this.startDate = now.minusMinutes(1);
         }
@@ -299,6 +312,7 @@ public class Voucher extends BaseEntity {
     }
 
     public void endEarly() {
+        ensureNotCancelled();
         this.endDate = LocalDateTime.now();
         this.status = VoucherStatus.EXPIRED;
     }

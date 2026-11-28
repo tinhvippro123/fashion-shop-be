@@ -5,6 +5,7 @@ import com.fashionshop.be.domain.enums.ContactStatus;
 import com.fashionshop.be.dto.ContactDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.ContactMapper;
 import com.fashionshop.be.repository.ContactMessageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ public class ContactService {
 
     private final ContactMessageRepository contactMessageRepository;
     private final EmailSender emailSender;
+    private final ContactMapper contactMapper;
 
     @Transactional
     public ContactDtos.ContactResponseDto submitContact(ContactDtos.CreateContactRequest request) {
@@ -32,7 +34,7 @@ public class ContactService {
 
         ContactMessage saved = contactMessageRepository.save(contact);
         emailSender.sendContactConfirmationEmail(saved);
-        return toDto(saved);
+        return contactMapper.toDto(saved);
     }
 
     @Transactional(readOnly = true)
@@ -40,7 +42,7 @@ public class ContactService {
         List<ContactMessage> list = (status != null)
                 ? contactMessageRepository.findByStatusOrderByCreatedAtDesc(status)
                 : contactMessageRepository.findAllByOrderByCreatedAtDesc();
-        return list.stream().map(this::toDto).toList();
+        return list.stream().map(contactMapper::toDto).toList();
     }
 
     @Transactional
@@ -51,7 +53,7 @@ public class ContactService {
         contact.reply(request.getReply());
         ContactMessage saved = contactMessageRepository.save(contact);
         emailSender.sendContactReplyEmail(saved);
-        return toDto(saved);
+        return contactMapper.toDto(saved);
     }
 
     @Transactional
@@ -59,20 +61,5 @@ public class ContactService {
         ContactMessage contact = contactMessageRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.CONTACT_NOT_FOUND));
         contactMessageRepository.delete(contact);
-    }
-
-    private ContactDtos.ContactResponseDto toDto(ContactMessage contact) {
-        return ContactDtos.ContactResponseDto.builder()
-                .id(contact.getId())
-                .fullName(contact.getFullName())
-                .email(contact.getEmail())
-                .phone(contact.getPhone())
-                .subject(contact.getSubject())
-                .message(contact.getMessage())
-                .status(contact.getStatus())
-                .adminReply(contact.getAdminReply())
-                .repliedAt(contact.getRepliedAt())
-                .createdAt(contact.getCreatedAt())
-                .build();
     }
 }

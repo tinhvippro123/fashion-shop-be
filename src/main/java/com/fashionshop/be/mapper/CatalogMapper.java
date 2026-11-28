@@ -1,10 +1,12 @@
 package com.fashionshop.be.mapper;
 
 import com.fashionshop.be.domain.entity.Category;
+import com.fashionshop.be.domain.entity.Color;
 import com.fashionshop.be.domain.entity.Product;
 import com.fashionshop.be.domain.entity.ProductColor;
 import com.fashionshop.be.domain.entity.ProductVariant;
 import com.fashionshop.be.domain.entity.Review;
+import com.fashionshop.be.domain.entity.Size;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.dto.CatalogDtos;
 import com.fashionshop.be.dto.OrderDtos;
@@ -38,6 +40,28 @@ public class CatalogMapper {
         return baseSlug;
     }
 
+    public CatalogDtos.ColorDto toColorDto(Color c) {
+        if (c == null) {
+            return null;
+        }
+        return CatalogDtos.ColorDto.builder()
+                .id(c.getId())
+                .name(c.getName())
+                .hexCode(c.getHexCode())
+                .build();
+    }
+
+    public CatalogDtos.SizeDto toSizeDto(Size s) {
+        if (s == null) {
+            return null;
+        }
+        return CatalogDtos.SizeDto.builder()
+                .id(s.getId())
+                .name(s.getName())
+                .sortOrder(s.getSortOrder())
+                .build();
+    }
+
     public CatalogDtos.VariantDto toVariantDto(ProductVariant v, boolean includeAdminPayload) {
         ProductColor pc = v.getProductColor();
         String primaryImg = (pc == null || pc.getImages().isEmpty()) ? null : pc.getImages().get(0).getImageUrl();
@@ -53,11 +77,7 @@ public class CatalogMapper {
                 .price(v.getPrice())
                 .costPrice(includeAdminPayload ? v.getCostPrice() : null)
                 .stock(v.getStock())
-                .size(v.getSize() == null ? null : CatalogDtos.SizeDto.builder()
-                        .id(v.getSize().getId())
-                        .name(v.getSize().getName())
-                        .sortOrder(v.getSize().getSortOrder())
-                        .build())
+                .size(toSizeDto(v.getSize()))
                 .colorName(pc == null || pc.getColor() == null ? null : pc.getColor().getName())
                 .hexCode(pc == null || pc.getColor() == null ? null : pc.getColor().getHexCode())
                 .productId(p == null ? null : p.getId())

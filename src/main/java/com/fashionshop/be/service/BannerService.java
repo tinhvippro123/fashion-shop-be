@@ -5,6 +5,7 @@ import com.fashionshop.be.domain.enums.BannerPosition;
 import com.fashionshop.be.dto.BannerDtos;
 import com.fashionshop.be.exception.ErrorCode;
 import com.fashionshop.be.exception.ResourceNotFoundException;
+import com.fashionshop.be.mapper.BannerMapper;
 import com.fashionshop.be.repository.BannerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import java.util.List;
 public class BannerService {
 
     private final BannerRepository bannerRepository;
+    private final BannerMapper bannerMapper;
 
     @Transactional(readOnly = true)
     public List<BannerDtos.BannerResponseDto> getActiveBanners(BannerPosition position) {
@@ -26,13 +28,13 @@ public class BannerService {
         } else {
             banners = bannerRepository.findByIsActiveTrueOrderBySortOrderAsc();
         }
-        return banners.stream().map(this::mapToDto).toList();
+        return banners.stream().map(bannerMapper::toDto).toList();
     }
 
     @Transactional(readOnly = true)
     public List<BannerDtos.BannerResponseDto> getAllBannersAdmin() {
         return bannerRepository.findAllByOrderByPositionAscSortOrderAsc().stream()
-                .map(this::mapToDto)
+                .map(bannerMapper::toDto)
                 .toList();
     }
 
@@ -40,7 +42,7 @@ public class BannerService {
     public BannerDtos.BannerResponseDto getBannerById(Long id) {
         Banner banner = bannerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BANNER_NOT_FOUND));
-        return mapToDto(banner);
+        return bannerMapper.toDto(banner);
     }
 
     @Transactional
@@ -56,7 +58,7 @@ public class BannerService {
                 .build();
 
         Banner saved = bannerRepository.save(banner);
-        return mapToDto(saved);
+        return bannerMapper.toDto(saved);
     }
 
     @Transactional
@@ -75,7 +77,7 @@ public class BannerService {
         );
 
         Banner updated = bannerRepository.save(banner);
-        return mapToDto(updated);
+        return bannerMapper.toDto(updated);
     }
 
     @Transactional
@@ -84,7 +86,7 @@ public class BannerService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BANNER_NOT_FOUND));
         banner.toggleActive();
         Banner updated = bannerRepository.save(banner);
-        return mapToDto(updated);
+        return bannerMapper.toDto(updated);
     }
 
     @Transactional
@@ -92,21 +94,6 @@ public class BannerService {
         Banner banner = bannerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BANNER_NOT_FOUND));
         bannerRepository.delete(banner);
-    }
-
-    private BannerDtos.BannerResponseDto mapToDto(Banner banner) {
-        return BannerDtos.BannerResponseDto.builder()
-                .id(banner.getId())
-                .title(banner.getTitle())
-                .subtitle(banner.getSubtitle())
-                .imageUrl(banner.getImageUrl())
-                .targetUrl(banner.getTargetUrl())
-                .position(banner.getPosition())
-                .sortOrder(banner.getSortOrder())
-                .isActive(banner.isActive())
-                .createdAt(banner.getCreatedAt())
-                .updatedAt(banner.getUpdatedAt())
-                .build();
     }
 }
 

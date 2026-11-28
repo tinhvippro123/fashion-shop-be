@@ -11,12 +11,22 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.util.Locale;
+import java.util.Map;
 
 @Entity
 @Table(name = "sizes")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Size extends BaseEntity {
+
+    private static final Map<String, Integer> STANDARD_SIZE_ORDERS = Map.of(
+            "XS", 1,
+            "S", 2,
+            "M", 3,
+            "L", 4,
+            "XL", 5,
+            "XXL", 6
+    );
 
     @Column(nullable = false, unique = true, length = 30)
     private String name;
@@ -28,7 +38,14 @@ public class Size extends BaseEntity {
     private Size(String name, Integer sortOrder) {
         validateName(name);
         this.name = name.trim().toUpperCase(Locale.ROOT);
-        this.sortOrder = sortOrder == null ? 0 : sortOrder;
+        this.sortOrder = sortOrder == null ? resolveDefaultSortOrder(this.name) : sortOrder;
+    }
+
+    public static int resolveDefaultSortOrder(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return 10;
+        }
+        return STANDARD_SIZE_ORDERS.getOrDefault(rawName.trim().toUpperCase(Locale.ROOT), 10);
     }
 
     private static void validateName(String candidate) {
