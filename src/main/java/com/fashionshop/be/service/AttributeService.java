@@ -73,12 +73,8 @@ public class AttributeService {
                             throw new BusinessException(ErrorCode.COLOR_ALREADY_EXISTS);
                         }
                     });
-            color.setName(trimmed);
         }
-
-        if (dto.getHexCode() != null && !dto.getHexCode().isBlank()) {
-            color.setHexCode(dto.getHexCode().trim());
-        }
+        color.updateDetails(dto.getName(), dto.getHexCode());
 
         Color updated = colorRepository.save(color);
         return CatalogDtos.ColorDto.builder().id(updated.getId()).name(updated.getName()).hexCode(updated.getHexCode()).build();
@@ -128,11 +124,8 @@ public class AttributeService {
                             throw new BusinessException(ErrorCode.SIZE_ALREADY_EXISTS);
                         }
                     });
-            size.setName(trimmed);
         }
-        if (dto.getSortOrder() > 0) {
-            size.setSortOrder(dto.getSortOrder());
-        }
+        size.updateDetails(dto.getName(), dto.getSortOrder());
 
         Size updated = sizeRepository.save(size);
         return CatalogDtos.SizeDto.builder().id(updated.getId()).name(updated.getName()).sortOrder(updated.getSortOrder()).build();
@@ -168,7 +161,7 @@ public class AttributeService {
                 .map(existing -> {
                     String betterHex = colorHexResolver.resolveColorHex(trimmed);
                     if (!betterHex.equalsIgnoreCase(existing.getHexCode())) {
-                        existing.setHexCode(betterHex);
+                        existing.updateHexCode(betterHex);
                         return colorRepository.save(existing);
                     }
                     return existing;

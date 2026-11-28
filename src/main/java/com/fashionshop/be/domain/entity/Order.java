@@ -5,6 +5,7 @@ import com.fashionshop.be.domain.enums.PaymentMethod;
 import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.exception.BusinessException;
 import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,6 +24,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -149,6 +151,12 @@ public class Order extends BaseEntity {
         }
     }
 
+    public static String generateOrderCode(LocalDateTime timestamp) {
+        LocalDateTime effective = timestamp != null ? timestamp : LocalDateTime.now();
+        return "ORD-" + effective.format(DateTimeFormatter.ofPattern("yyMMdd"))
+                + "-" + (1000 + (System.currentTimeMillis() % 9000));
+    }
+
     public List<OrderItem> getItems() {
         return Collections.unmodifiableList(this.items);
     }
@@ -169,6 +177,39 @@ public class Order extends BaseEntity {
         if (this.user == null && customer != null) {
             this.user = customer;
         }
+    }
+
+    public void verifyTrackingPhone(String candidatePhone) {
+        if (candidatePhone == null || candidatePhone.isBlank()) {
+            throw new BusinessException(ErrorCode.ORDER_PHONE_EMPTY);
+        }
+        if (this.recipientPhone == null || !this.recipientPhone.equals(candidatePhone.trim())) {
+            throw new BusinessException(ErrorCode.ORDER_PHONE_MISMATCH);
+        }
+    }
+
+    public void cancelByCustomer(User customer, String reason) {
+        if (this.user == null || customer == null || this.user.getId() == null
+                || !this.user.getId().equals(customer.getId())) {
+            throw new ForbiddenException(ErrorCode.FORBIDDEN);
+        }
+        if (this.status != OrderStatus.PENDING) {
+            throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
+        }
+        String resolvedReason = (reason == null || reason.isBlank())
+                ? "Khách hàng yêu cầu hủy đơn"
+                : reason.trim();
+        transitionTo(OrderStatus.CANCELLED, resolvedReason);
+    }
+
+    public void cancelUnpaidCheckout(String reason) {
+        if (this.status != OrderStatus.PENDING || this.paymentStatus == PaymentStatus.PAID) {
+            throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
+        }
+        String resolvedReason = (reason == null || reason.isBlank())
+                ? "Khách hàng hủy thanh toán hoặc thay đổi đơn hàng"
+                : reason.trim();
+        transitionTo(OrderStatus.CANCELLED, resolvedReason);
     }
 
     public void recalculateTotals(BigDecimal shipping, BigDecimal discount) {

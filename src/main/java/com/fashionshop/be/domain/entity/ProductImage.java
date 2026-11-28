@@ -1,5 +1,7 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -7,19 +9,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 @Entity
 @Table(name = "product_images")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
-@Builder
 public class ProductImage extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -30,22 +27,33 @@ public class ProductImage extends BaseEntity {
     private String imageUrl;
 
     @Column(name = "display_order", nullable = false)
-    @Builder.Default
     private int displayOrder = 0;
+
+    @Builder
+    private ProductImage(ProductColor productColor, String imageUrl, Integer displayOrder) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        int resolvedOrder = displayOrder == null ? 0 : displayOrder;
+        if (resolvedOrder < 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        this.productColor = productColor;
+        this.imageUrl = imageUrl.trim();
+        this.displayOrder = resolvedOrder;
+    }
+
+    void assignToProductColor(ProductColor productColor) {
+        this.productColor = productColor;
+    }
 
     public int getSortOrder() {
         return this.displayOrder;
     }
 
-    public void setSortOrder(int sortOrder) {
-        this.displayOrder = sortOrder;
-    }
-
     public static class ProductImageBuilder {
         public ProductImageBuilder sortOrder(int sortOrder) {
-            this.displayOrder$value = sortOrder;
-            this.displayOrder$set = true;
-            return this;
+            return this.displayOrder(sortOrder);
         }
     }
 }

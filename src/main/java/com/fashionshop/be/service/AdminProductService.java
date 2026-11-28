@@ -27,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -251,7 +250,7 @@ public class AdminProductService {
             ProductColor pc = ProductColor.builder().color(defaultColor).isActive(false).build();
             pc.replaceImages(fallbackImages);
             String sku = ensureUniqueSku(product.getSkuPrefix() + "-DRAFT", batchSkus);
-            BigDecimal defaultCost = resolvedBasePrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP);
+            BigDecimal defaultCost = ProductVariant.estimateDefaultCostPrice(resolvedBasePrice);
             ProductVariant draftVariant = ProductVariant.builder()
                     .size(defaultSize)
                     .sku(sku)
@@ -312,7 +311,7 @@ public class AdminProductService {
                     ? resolvedBasePrice
                     : vReq.getPrice();
             BigDecimal variantCost = vReq.getCostPrice() == null
-                    ? variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP)
+                    ? ProductVariant.estimateDefaultCostPrice(variantPrice)
                     : vReq.getCostPrice();
 
             ProductVariant variant = ProductVariant.builder()
@@ -381,7 +380,7 @@ public class AdminProductService {
                 updatedColorImages.add(colorKey);
             } else if (!updatedColorImages.contains(colorKey)) {
                 updatedColorImages.add(colorKey);
-                pc.setActive(true);
+                pc.activate();
                 List<String> specificImgs = findColorImagesCaseInsensitive(request.getColorImages(), colorName);
                 if (specificImgs != null && !specificImgs.isEmpty()) {
                     pc.replaceImages(specificImgs);
@@ -447,11 +446,11 @@ public class AdminProductService {
                 if (vReq.getCostPrice() != null) {
                     matchedVariant.updateCostPrice(vReq.getCostPrice());
                 } else if (matchedVariant.getCostPrice() == null) {
-                    matchedVariant.updateCostPrice(variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP));
+                    matchedVariant.updateCostPrice(ProductVariant.estimateDefaultCostPrice(variantPrice));
                 }
             } else {
                 BigDecimal variantCost = vReq.getCostPrice() == null
-                        ? variantPrice.multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP)
+                        ? ProductVariant.estimateDefaultCostPrice(variantPrice)
                         : vReq.getCostPrice();
                 ProductVariant createdVariant = ProductVariant.builder()
                         .size(size)
@@ -483,7 +482,7 @@ public class AdminProductService {
                     }
                     product.removeProductColor(pc);
                 } else {
-                    pc.setActive(false);
+                    pc.deactivate();
                     for (ProductVariant v : pc.getVariants()) {
                         v.clearStockForDiscontinuedVariant();
                     }

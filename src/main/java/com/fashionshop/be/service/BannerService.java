@@ -64,27 +64,15 @@ public class BannerService {
         Banner banner = bannerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BANNER_NOT_FOUND));
 
-        if (request.getTitle() != null && !request.getTitle().isBlank()) {
-            banner.setTitle(request.getTitle().trim());
-        }
-        if (request.getSubtitle() != null) {
-            banner.setSubtitle(request.getSubtitle().trim());
-        }
-        if (request.getImageUrl() != null && !request.getImageUrl().isBlank()) {
-            banner.setImageUrl(request.getImageUrl().trim());
-        }
-        if (request.getTargetUrl() != null) {
-            banner.setTargetUrl(request.getTargetUrl().trim());
-        }
-        if (request.getPosition() != null) {
-            banner.setPosition(request.getPosition());
-        }
-        if (request.getSortOrder() != null) {
-            banner.setSortOrder(request.getSortOrder());
-        }
-        if (request.getIsActive() != null) {
-            banner.setActive(request.getIsActive());
-        }
+        banner.updateDetails(
+                request.getTitle(),
+                request.getSubtitle(),
+                request.getImageUrl(),
+                request.getTargetUrl(),
+                request.getPosition(),
+                request.getSortOrder(),
+                request.getIsActive()
+        );
 
         Banner updated = bannerRepository.save(banner);
         return mapToDto(updated);
@@ -94,7 +82,7 @@ public class BannerService {
     public BannerDtos.BannerResponseDto toggleBannerStatus(Long id) {
         Banner banner = bannerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BANNER_NOT_FOUND));
-        banner.setActive(!banner.isActive());
+        banner.toggleActive();
         Banner updated = bannerRepository.save(banner);
         return mapToDto(updated);
     }

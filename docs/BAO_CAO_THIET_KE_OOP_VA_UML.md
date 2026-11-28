@@ -12,7 +12,7 @@
 
 | Tính chất | Cách hiện thực hóa trong mã nguồn `fashion-be` | Lớp / Phương thức tiêu biểu |
 | :--- | :--- | :--- |
-| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **12 thực thể nghiệp vụ cốt lõi** (`Category`, `Product`, `Review`, `Order`, `OrderItem`, `StockImport`, `StockImportItem`, `Voucher`, `ProductVariant`, `Cart`, `CartItem`, `User`) **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa**.<br>- Các thuộc tính nhạy cảm trên các thực thể còn lại (`isRead`, `adminReply`, `status`) khóa `@Setter(AccessLevel.NONE)` và chỉ thay đổi qua phương thức nghiệp vụ.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `confirmOnlinePayment()`, `recalculateTotals()`, `applyVoucherCode()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`<br>- `User.changePasswordHash()`, `fillPhoneIfAbsent()`, `updateProfile()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()` |
+| **1. Đóng gói (`Encapsulation`)** | - Toàn bộ **21/21 thực thể `@Entity`** ẩn constructor công khai (`PROTECTED` cho JPA, `PRIVATE` cho `@Builder`), kiểm tra bất biến ngay lúc khởi tạo.<br>- `BaseEntity` và **toàn bộ 21/21 thực thể `@Entity`** **không lộ bất kỳ `public setter` nào trên toàn bộ cây kế thừa** — mọi thay đổi trạng thái bắt buộc đi qua phương thức miền.<br>- Toàn bộ danh sách `@OneToMany` trả về `Collections.unmodifiableList(...)`. | - `Product.validateReadyForSale()`, `applyDiscount()`, `updateBasePrice()`, `updateDiscountPercent()`<br>- `ProductColor.activate()`, `deactivate()`, `ProductVariant.ensureAvailableForSale()`, `importStock()`, `deductStock()`, `restoreStock()`<br>- `Category.assignParent()` (chặn chu trình), `updateDetails()`, `addChild()`<br>- `Order.transitionTo()`, `cancelByCustomer()`, `cancelUnpaidCheckout()`, `verifyTrackingPhone()`, `confirmOnlinePayment()`, `recalculateTotals()`<br>- `Voucher.createCampaign()`, `updateDetails()`, `updateUsageLimit()`, `consumeUsage()`<br>- `User.changePasswordHash()`, `addAddress()`, `selectDefaultAddress()`, `UserAddress.updateDetails()`, `rebalanceDefaultAmong()`<br>- `StockImport.createReceipt()`, `Review.updateContent()`, `Review.reply()`, `Notification.markAsRead()`, `ContactMessage.reply()`, `Banner.updateDetails()`, `Color.updateDetails()`, `Size.updateDetails()` |
 | **2. Kế thừa (`Inheritance`)** | - Tái sử dụng định danh `id` và dấu vết thời gian (`createdAt`, `updatedAt`, `@PrePersist`, `@PreUpdate`) qua lớp cơ sở trừu tượng `@MappedSuperclass`.<br>- Phân cấp ngoại lệ miền nghiệp vụ kế thừa từ `DomainException` và hoàn toàn độc lập với HTTP/Spring Web. | - `BaseEntity` $\leftarrow$ 21 lớp thực thể (`Product`, `Order`, `User`, `Category`...)<br>- `DomainException` $\leftarrow$ `BusinessException`, `ResourceNotFoundException`, `ForbiddenException`, `UnauthorizedException` |
 | **3. Trừu tượng hóa (`Abstraction`)** | - Tách biệt hợp đồng hành vi khỏi chi tiết cài đặt bằng `interface` và `abstract class` cho bài toán tính khuyến mãi, khởi tạo cổng thanh toán, cổng tạo URL VNPay và truy cập dữ liệu. | - `DiscountStrategy`, `PaymentStrategy`, `VnPayUrlGenerator`<br>- `OrderStatus.StateTransitionTarget`<br>- 21 `JpaRepository` interfaces |
 | **4. Đa hình (`Polymorphism`)** | - **Đa hình qua Interface (Runtime Polymorphism):** `OrderService` gọi `strategy.calculateDiscount(...)` và `paymentStrategy.initiatePayment(...)` mà không cần biết lớp cụ thể.<br>- **Đa hình trên hằng `enum`:** Mỗi trạng thái của `OrderStatus` tự định nghĩa tập trạng thái kế tiếp hợp lệ, hiệu ứng chuyển trạng thái riêng và mẫu thông báo khách hàng riêng; mỗi trạng thái `PaymentStatus` tự định dạng nhãn thanh toán theo phương thức. | - `PercentageDiscountStrategy` / `FixedAmountDiscountStrategy`<br>- `CodPaymentStrategy` / `BankTransferPaymentStrategy` / `VnPayPaymentStrategy`<br>- `OrderStatus.PENDING`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED` (`formatNotificationTitle()`, `formatNotificationMessage()`)<br>- `PaymentStatus.UNPAID`, `PAID`, `REFUNDED` (`formatLabel()`) |
@@ -28,7 +28,7 @@
 | **L — Liskov Substitution (LSP)** | Mọi lớp con của `DomainException` và mọi cài đặt của `DiscountStrategy` / `PaymentStrategy` đều thay thế hoàn toàn kiểu cha mà không làm sai lệch hợp đồng (trả về `BigDecimal >= 0` hoặc `PaymentInitResult` không `null`). |
 | **I — Interface Segregation (ISP)** | Các interface nhỏ, chuyên biệt đúng 1 mục đích: `VnPayUrlGenerator` (1 hàm), `DiscountStrategy` (2 hàm), `PaymentStrategy` (2 hàm). |
 | **D — Dependency Inversion (DIP)** | `VnPayPaymentStrategy` (ở gói `pattern.payment`) phụ thuộc vào abstraction `VnPayUrlGenerator` thay vì phụ thuộc ngược lên lớp cụ thể `PaymentService`; `OrderService` phụ thuộc `ApplicationEventPublisher` thay vì gọi cứng `NotificationService` và `EmailService`. |
-| **GRASP — Information Expert & Creator** | Đối tượng nắm giữ thông tin tự thực hiện phép tính và khởi tạo hợp lệ trên thông tin đó: `ProductVariant.getEffectivePrice()`, `OrderItem` (tự tính `totalPrice` và `getTotalCost()`), `Cart` (`getTotalItems()`, `getTotalPrice()`), `CartItem.getLineTotal()`, `StockImport.createReceipt()` & `StockImportItem` (tự tính `subtotal`), `Voucher.createCampaign()`, `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`, `PaymentStatus.formatLabel()`. |
+| **GRASP — Information Expert & Creator** | Đối tượng nắm giữ thông tin tự thực hiện phép tính và khởi tạo hợp lệ trên thông tin đó: `ProductVariant.getEffectivePrice()` & `estimateDefaultCostPrice()`, `Order.generateOrderCode()` & `verifyTrackingPhone()`, `OrderItem` (tự tính `totalPrice` và `getTotalCost()`), `Cart` (`getTotalItems()`, `getTotalPrice()`), `CartItem.getLineTotal()`, `StockImport.createReceipt()` & `StockImportItem` (tự tính `subtotal`), `Voucher.createCampaign()`, `UserAddress.composeFullAddress()`, `Category.collectSubtreeIds()`, `CustomerTier.fromTotalSpent()`, `PaymentStatus.formatLabel()`. |
 
 ---
 
@@ -139,6 +139,8 @@ classDiagram
         -boolean isActive
         -List~ProductImage~ images
         -List~ProductVariant~ variants
+        +activate() void
+        +deactivate() void
         +replaceImages(List~String~) void
         +addVariant(ProductVariant) void
         +removeVariant(ProductVariant) void
@@ -149,6 +151,7 @@ classDiagram
         -BigDecimal price
         -BigDecimal costPrice
         -int stock
+        +estimateDefaultCostPrice(BigDecimal)$ BigDecimal
         +ensureAvailableForSale() void
         +getBaseSellingPrice() BigDecimal
         +getEffectivePrice() BigDecimal
@@ -170,9 +173,13 @@ classDiagram
         -BigDecimal shippingFee
         -BigDecimal totalAmount
         -List~OrderItem~ items
+        +generateOrderCode(LocalDateTime)$ String
         +addItem(OrderItem) void
         +applyVoucherCode(String) void
         +attachCustomerIfAbsent(User) void
+        +verifyTrackingPhone(String) void
+        +cancelByCustomer(User, String) void
+        +cancelUnpaidCheckout(String) void
         +recalculateTotals(BigDecimal, BigDecimal) void
         +confirmOnlinePayment() void
         +transitionTo(OrderStatus, String) void
@@ -247,6 +254,9 @@ classDiagram
         +updateProfile(...) void
         +changePasswordHash(String) void
         +fillPhoneIfAbsent(String) boolean
+        +addAddress(UserAddress) void
+        +selectDefaultAddress(UserAddress) void
+        +removeAddress(UserAddress) void
         +lockAccount() void
         +unlockAccount() void
     }

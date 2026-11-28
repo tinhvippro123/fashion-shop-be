@@ -167,14 +167,39 @@ public class User extends BaseEntity {
 
     public void addAddress(UserAddress address) {
         if (address != null) {
-            address.setUser(this);
+            address.assignToUser(this);
+            boolean makeDefault = this.addresses.isEmpty() || address.isDefault();
+            if (makeDefault) {
+                this.addresses.forEach(UserAddress::unmarkDefault);
+                address.markAsDefault();
+            }
             this.addresses.add(address);
         }
     }
 
+    public void selectDefaultAddress(UserAddress target) {
+        if (target == null) {
+            return;
+        }
+        for (UserAddress addr : this.addresses) {
+            if (addr == target || (target.getId() != null && target.getId().equals(addr.getId()))) {
+                addr.markAsDefault();
+            } else {
+                addr.unmarkDefault();
+            }
+        }
+    }
+
     public void removeAddress(UserAddress address) {
+        if (address == null) {
+            return;
+        }
+        boolean wasDefault = address.isDefault();
         if (this.addresses.remove(address)) {
-            address.setUser(null);
+            address.assignToUser(null);
+            if (wasDefault && !this.addresses.isEmpty()) {
+                this.addresses.get(0).markAsDefault();
+            }
         }
     }
 

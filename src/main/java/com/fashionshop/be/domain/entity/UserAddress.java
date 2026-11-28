@@ -1,5 +1,7 @@
 package com.fashionshop.be.domain.entity;
 
+import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -7,19 +9,17 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
+
+import java.util.List;
+import java.util.stream.Stream;
 
 @Entity
 @Table(name = "user_addresses")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
-@Builder
 public class UserAddress extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -48,7 +48,117 @@ public class UserAddress extends BaseEntity {
     private String fullAddress;
 
     @Column(name = "is_default", nullable = false)
-    @Builder.Default
     private boolean isDefault = false;
+
+    @Builder
+    private UserAddress(
+            User user,
+            String recipientName,
+            String phone,
+            String province,
+            String district,
+            String ward,
+            String streetAddress,
+            String fullAddress,
+            Boolean isDefault
+    ) {
+        if (recipientName == null || recipientName.isBlank() || fullAddress == null || fullAddress.isBlank()) {
+            throw new BusinessException(ErrorCode.ADDRESS_DETAIL_EMPTY);
+        }
+        this.user = user;
+        this.recipientName = recipientName.trim();
+        this.phone = phone != null ? phone.trim() : "";
+        this.province = province;
+        this.district = district;
+        this.ward = ward;
+        this.streetAddress = streetAddress;
+        this.fullAddress = fullAddress.trim();
+        this.isDefault = Boolean.TRUE.equals(isDefault);
+    }
+
+    void assignToUser(User user) {
+        this.user = user;
+    }
+
+    public void markAsDefault() {
+        this.isDefault = true;
+    }
+
+    public void unmarkDefault() {
+        this.isDefault = false;
+    }
+
+    public static String composeFullAddress(
+            String streetAddress,
+            String ward,
+            String district,
+            String province,
+            String explicitFullAddress
+    ) {
+        if (explicitFullAddress != null && !explicitFullAddress.isBlank()) {
+            return explicitFullAddress.trim();
+        }
+        String joined = Stream.of(streetAddress, ward, district, province)
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        if (joined.isBlank()) {
+            throw new BusinessException(ErrorCode.ADDRESS_DETAIL_EMPTY);
+        }
+        return joined;
+    }
+
+    public void updateDetails(
+            String newRecipientName,
+            String newPhone,
+            String newProvince,
+            String newDistrict,
+            String newWard,
+            String newStreetAddress,
+            String newFullAddress
+    ) {
+        if (newRecipientName == null || newRecipientName.isBlank()
+                || newFullAddress == null || newFullAddress.isBlank()) {
+            throw new BusinessException(ErrorCode.ADDRESS_DETAIL_EMPTY);
+        }
+        this.recipientName = newRecipientName.trim();
+        this.phone = newPhone != null ? newPhone.trim() : "";
+        this.province = newProvince;
+        this.district = newDistrict;
+        this.ward = newWard;
+        this.streetAddress = newStreetAddress;
+        this.fullAddress = newFullAddress.trim();
+    }
+
+    public void rebalanceDefaultAmong(List<UserAddress> allAddresses, boolean requestedDefault) {
+        List<UserAddress> safeList = allAddresses == null ? List.of() : allAddresses;
+        if (requestedDefault || safeList.size() <= 1) {
+            for (UserAddress addr : safeList) {
+                if (isSameAddress(addr)) {
+                    addr.markAsDefault();
+                } else {
+                    addr.unmarkDefault();
+                }
+            }
+            this.markAsDefault();
+        } else if (this.isDefault) {
+            this.unmarkDefault();
+            safeList.stream()
+                    .filter(a -> !isSameAddress(a))
+                    .findFirst()
+                    .ifPresent(UserAddress::markAsDefault);
+        }
+    }
+
+    private boolean isSameAddress(UserAddress other) {
+        if (other == null) {
+            return false;
+        }
+        if (this == other) {
+            return true;
+        }
+        return this.getId() != null && this.getId().equals(other.getId());
+    }
 }
 

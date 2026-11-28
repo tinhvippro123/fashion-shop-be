@@ -13,7 +13,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,11 +21,9 @@ import java.util.List;
 @Entity
 @Table(name = "product_colors")
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductColor extends BaseEntity {
 
-    @Setter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
@@ -39,13 +36,11 @@ public class ProductColor extends BaseEntity {
     private boolean isActive = true;
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "productColor", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("displayOrder ASC, id ASC")
     private List<ProductImage> images = new ArrayList<>();
 
     @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
     @OneToMany(mappedBy = "productColor", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<ProductVariant> variants = new ArrayList<>();
@@ -63,6 +58,14 @@ public class ProductColor extends BaseEntity {
         this.product = product;
     }
 
+    public void activate() {
+        this.isActive = true;
+    }
+
+    public void deactivate() {
+        this.isActive = false;
+    }
+
     public List<ProductImage> getImages() {
         return Collections.unmodifiableList(this.images);
     }
@@ -72,7 +75,7 @@ public class ProductColor extends BaseEntity {
     }
 
     public void addImage(ProductImage image) {
-        image.setProductColor(this);
+        image.assignToProductColor(this);
         this.images.add(image);
     }
 

@@ -22,6 +22,7 @@ import com.fashionshop.be.domain.entity.User;
 import com.fashionshop.be.domain.entity.UserAddress;
 import com.fashionshop.be.domain.entity.Voucher;
 import com.fashionshop.be.domain.entity.Wishlist;
+import com.fashionshop.be.domain.enums.BannerPosition;
 import com.fashionshop.be.domain.enums.CustomerTier;
 import com.fashionshop.be.domain.enums.DiscountType;
 import com.fashionshop.be.domain.enums.OrderStatus;
@@ -30,6 +31,8 @@ import com.fashionshop.be.domain.enums.PaymentStatus;
 import com.fashionshop.be.domain.enums.VoucherStatus;
 import com.fashionshop.be.event.OrderStatusChangedEvent;
 import com.fashionshop.be.exception.BusinessException;
+import com.fashionshop.be.exception.ErrorCode;
+import com.fashionshop.be.exception.ForbiddenException;
 import com.fashionshop.be.pattern.discount.DiscountStrategy;
 import com.fashionshop.be.pattern.discount.DiscountStrategyFactory;
 import com.fashionshop.be.pattern.discount.FixedAmountDiscountStrategy;
@@ -629,9 +632,11 @@ class OopDomainAndPatternTest {
 
         // Discontinued ProductColor must also reject sale availability
         stoppedProduct.changePublishState(true);
-        stoppedPc.setActive(false);
+        stoppedPc.deactivate();
         BusinessException stoppedColorEx = assertThrows(BusinessException.class, stoppedVariant::ensureAvailableForSale);
         assertEquals(com.fashionshop.be.exception.ErrorCode.PRODUCT_STOPPED_BUSINESS, stoppedColorEx.getErrorCode());
+        stoppedPc.activate();
+        stoppedVariant.ensureAvailableForSale();
 
         // Category cycle protection (direct self-parent and indirect ancestor cycle) & encapsulated updateDetails
         Category catRoot = Category.builder().name("Nữ").slug("nu").isActive(true).build();
@@ -786,5 +791,158 @@ class OopDomainAndPatternTest {
         // Polymorphic OrderStatus notification templates (OCP)
         assertEquals("Đơn hàng đã giao thành công", OrderStatus.COMPLETED.formatNotificationTitle("ORD-99"));
         assertTrue(OrderStatus.COMPLETED.formatNotificationMessage("ORD-99").contains("ORD-99"));
+    }
+
+    @Test
+    void allTwentyOneEntitiesMustExposeZeroPublicSettersAndEncapsulateRemainingDomainPolicies() {
+        List<Class<?>> allDomainEntities = List.of(
+                BaseEntity.class,
+                Banner.class,
+                Cart.class,
+                CartItem.class,
+                Category.class,
+                Color.class,
+                ContactMessage.class,
+                Notification.class,
+                Order.class,
+                OrderItem.class,
+                Product.class,
+                ProductColor.class,
+                ProductImage.class,
+                ProductVariant.class,
+                Review.class,
+                Size.class,
+                StockImport.class,
+                StockImportItem.class,
+                User.class,
+                UserAddress.class,
+                Voucher.class,
+                Wishlist.class
+        );
+
+        for (Class<?> entityClass : allDomainEntities) {
+            boolean hasAnyPublicSetter = Arrays.stream(entityClass.getMethods())
+                    .anyMatch(m -> m.getDeclaringClass() != Object.class && m.getName().startsWith("set"));
+            assertFalse(hasAnyPublicSetter,
+                    entityClass.getSimpleName() + " must not expose any declared or inherited public set* mutators");
+        }
+
+        // 1. Color & Size encapsulated invariants and domain updates
+        assertThrows(BusinessException.class, () -> Color.builder().name("   ").build());
+        Color color = Color.builder().name("  Đỏ Đô  ").hexCode("  ").build();
+        assertEquals("Đỏ Đô", color.getName());
+        assertEquals("#221f20", color.getHexCode());
+        color.updateDetails("Đỏ Ruby", "#A61C1C");
+        assertEquals("Đỏ Ruby", color.getName());
+        assertEquals("#A61C1C", color.getHexCode());
+        color.rename("  Đỏ Nhung ");
+        assertEquals("Đỏ Nhung", color.getName());
+        color.updateHexCode("#880000");
+        assertEquals("#880000", color.getHexCode());
+
+        assertThrows(BusinessException.class, () -> Size.builder().name(" ").build());
+        Size size = Size.builder().name(" xl ").sortOrder(4).build();
+        assertEquals("XL", size.getName());
+        size.updateDetails(" xxl ", 6);
+        assertEquals("XXL", size.getName());
+        assertEquals(6, size.getSortOrder());
+
+        // 2. Banner & ProductImage encapsulated updates and invariants
+        assertThrows(BusinessException.class, () -> Banner.builder().title(" ").imageUrl("/img.jpg").position(BannerPosition.HERO).build());
+        assertThrows(BusinessException.class, () -> Banner.builder().title("Thu Đông").imageUrl(" ").position(BannerPosition.HERO).build());
+        Banner banner = Banner.builder()
+                .title("  BST Thu Đông  ")
+                .imageUrl(" /banner.jpg ")
+                .position(BannerPosition.HERO)
+                .build();
+        assertEquals("BST Thu Đông", banner.getTitle());
+        assertTrue(banner.isActive());
+        banner.toggleActive();
+        assertFalse(banner.isActive());
+        banner.updateDetails("BST Xuân Hè", "Thanh lịch", "/spring.jpg", "/danh-muc/nu", BannerPosition.FEATURED, 2, true);
+        assertEquals("BST Xuân Hè", banner.getTitle());
+        assertEquals(BannerPosition.FEATURED, banner.getPosition());
+        assertEquals(2, banner.getSortOrder());
+        assertTrue(banner.isActive());
+
+        assertThrows(BusinessException.class, () -> ProductImage.builder().imageUrl("  ").build());
+        assertThrows(BusinessException.class, () -> ProductImage.builder().imageUrl("/ok.jpg").displayOrder(-1).build());
+
+        // 3. User & UserAddress single-default address book invariant + full address composition
+        assertThrows(BusinessException.class, () -> UserAddress.composeFullAddress(" ", null, null, null, null));
+        String composedAddr = UserAddress.composeFullAddress("68 Nguyễn Huệ", "Phường Bến Nghé", "Quận 1", "TP.HCM", null);
+        assertEquals("68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM", composedAddr);
+
+        User customer = User.builder().email("addr@luxe.vn").passwordHash("h").fullName("Minh Anh").build();
+        ReflectionTestUtils.setField(customer, "id", 10L);
+        UserAddress addr1 = UserAddress.builder()
+                .recipientName("Minh Anh")
+                .phone("0901234567")
+                .fullAddress(composedAddr)
+                .isDefault(false)
+                .build();
+        ReflectionTestUtils.setField(addr1, "id", 1L);
+        customer.addAddress(addr1);
+        assertTrue(addr1.isDefault(), "First address added to User must automatically become default");
+
+        UserAddress addr2 = UserAddress.builder()
+                .recipientName("Minh Anh Văn Phòng")
+                .phone("0909998888")
+                .fullAddress("25 Tràng Tiền, Hà Nội")
+                .isDefault(true)
+                .build();
+        ReflectionTestUtils.setField(addr2, "id", 2L);
+        customer.addAddress(addr2);
+        assertFalse(addr1.isDefault(), "Previous default address must be unmarked when a new default address is added");
+        assertTrue(addr2.isDefault());
+
+        addr1.updateDetails("Minh Anh Nhà Riêng", "0901112222", "TP.HCM", "Quận 3", "Phường 6", "12 Võ Văn Tần",
+                "12 Võ Văn Tần, Phường 6, Quận 3, TP.HCM");
+        assertEquals("Minh Anh Nhà Riêng", addr1.getRecipientName());
+
+        customer.removeAddress(addr2);
+        assertTrue(addr1.isDefault(), "Removing the default address must promote remaining address to default");
+
+        // 4. Order Creator code generation, customer cancellation, unpaid cancellation & tracking verification
+        String generatedOrderCode = Order.generateOrderCode(LocalDateTime.of(2026, 11, 28, 14, 30));
+        assertTrue(generatedOrderCode.startsWith("ORD-261128-"));
+
+        User stranger = User.builder().email("other@luxe.vn").passwordHash("h").fullName("Người Lạ").build();
+        ReflectionTestUtils.setField(stranger, "id", 99L);
+
+        Order pendingOrder = Order.builder()
+                .orderCode(generatedOrderCode)
+                .user(customer)
+                .recipientName("Minh Anh")
+                .recipientPhone("0901234567")
+                .shippingAddress(composedAddr)
+                .paymentMethod(PaymentMethod.VNPAY)
+                .build();
+
+        assertEquals(ErrorCode.ORDER_PHONE_EMPTY,
+                assertThrows(BusinessException.class, () -> pendingOrder.verifyTrackingPhone("  ")).getErrorCode());
+        assertEquals(ErrorCode.ORDER_PHONE_MISMATCH,
+                assertThrows(BusinessException.class, () -> pendingOrder.verifyTrackingPhone("0999999999")).getErrorCode());
+        pendingOrder.verifyTrackingPhone(" 0901234567 ");
+
+        assertThrows(ForbiddenException.class, () -> pendingOrder.cancelByCustomer(stranger, "Hủy hộ"));
+        pendingOrder.cancelByCustomer(customer, "  Đổi mẫu khác  ");
+        assertEquals(OrderStatus.CANCELLED, pendingOrder.getStatus());
+        assertEquals("Đổi mẫu khác", pendingOrder.getCancelReason());
+
+        Order paidPendingOrder = Order.builder()
+                .orderCode("ORD-PAID-01")
+                .recipientName("Khách VNPay")
+                .recipientPhone("0901234567")
+                .shippingAddress(composedAddr)
+                .paymentMethod(PaymentMethod.VNPAY)
+                .paymentStatus(PaymentStatus.PAID)
+                .status(OrderStatus.PENDING)
+                .build();
+        assertEquals(ErrorCode.CANNOT_CANCEL_ORDER,
+                assertThrows(BusinessException.class, () -> paidPendingOrder.cancelUnpaidCheckout(null)).getErrorCode());
+
+        // 5. ProductVariant default cost estimation policy (55% rounded HALF_UP)
+        assertEquals(0, new BigDecimal("550000").compareTo(ProductVariant.estimateDefaultCostPrice(new BigDecimal("1000000"))));
     }
 }

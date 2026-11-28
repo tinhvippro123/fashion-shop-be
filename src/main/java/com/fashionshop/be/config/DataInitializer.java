@@ -51,7 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -521,7 +520,7 @@ public class DataInitializer implements CommandLineRunner {
                         } catch (Exception ignored) {}
                     } else {
                         Color col = badCol.get();
-                        col.setName(entry.getValue());
+                        col.rename(entry.getValue());
                         colorRepository.save(col);
                     }
                 }
@@ -677,7 +676,7 @@ public class DataInitializer implements CommandLineRunner {
                     BigDecimal cost = (v.getCostPrice() != null && v.getCostPrice().compareTo(BigDecimal.ZERO) > 0)
                             ? v.getCostPrice()
                             : (v.getPrice() != null && v.getPrice().compareTo(BigDecimal.ZERO) > 0
-                                ? v.getPrice().multiply(new BigDecimal("0.55")).setScale(0, RoundingMode.HALF_UP)
+                                ? ProductVariant.estimateDefaultCostPrice(v.getPrice())
                                 : new BigDecimal("450000"));
 
                     if (v.getStock() <= 0) {

@@ -38,7 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,8 +77,7 @@ public class OrderService {
         User currentUser = securityUtils.getCurrentUserOptional().orElse(null);
 
         PaymentMethod paymentMethod = parsePaymentMethod(request.getPaymentMethod());
-        String orderCode = "ORD-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
-                + "-" + (1000 + (System.currentTimeMillis() % 9000));
+        String orderCode = Order.generateOrderCode(LocalDateTime.now());
 
         String recipientPhone = request.getRecipientPhone() != null ? request.getRecipientPhone().trim() : "";
 
@@ -211,9 +209,7 @@ public class OrderService {
         }
         Order order = orderRepository.findByOrderCodeIgnoreCase(orderCode.trim())
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ORDER_NOT_FOUND));
-        if (!order.getRecipientPhone().equals(phone.trim())) {
-            throw new BusinessException(ErrorCode.ORDER_PHONE_MISMATCH);
-        }
+        order.verifyTrackingPhone(phone);
         return mapSingleOrder(order);
     }
 
@@ -221,24 +217,15 @@ public class OrderService {
     public OrderDtos.OrderResponseDto cancelMyOrder(String idOrCode, String reason) {
         User currentUser = securityUtils.getCurrentUserRequired();
         Order order = resolveOrder(idOrCode);
-        if (order.getUser() == null || !order.getUser().getId().equals(currentUser.getId())) {
-            throw new ForbiddenException(ErrorCode.FORBIDDEN);
-        }
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
-        }
-        return transitionOrderInternal(order, OrderStatus.CANCELLED,
-                (reason == null || reason.isBlank()) ? "Khách hàng yêu cầu hủy đơn" : reason.trim());
+        order.cancelByCustomer(currentUser, reason);
+        return persistStateChangeAndNotify(order);
     }
 
     @Transactional
     public OrderDtos.OrderResponseDto cancelUnpaidOrder(String idOrCode, String reason) {
         Order order = resolveOrder(idOrCode);
-        if (order.getStatus() != OrderStatus.PENDING || order.getPaymentStatus() == PaymentStatus.PAID) {
-            throw new BusinessException(ErrorCode.CANNOT_CANCEL_ORDER);
-        }
-        return transitionOrderInternal(order, OrderStatus.CANCELLED,
-                (reason == null || reason.isBlank()) ? "Khách hàng hủy thanh toán hoặc thay đổi đơn hàng" : reason.trim());
+        order.cancelUnpaidCheckout(reason);
+        return persistStateChangeAndNotify(order);
     }
 
     @Transactional(readOnly = true)
@@ -281,12 +268,12 @@ public class OrderService {
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.ORDER_STATUS_INVALID);
         }
-        return transitionOrderInternal(order, targetStatus, request.getReason());
+        order.transitionTo(targetStatus, request.getReason());
+        return persistStateChangeAndNotify(order);
     }
 
-    private OrderDtos.OrderResponseDto transitionOrderInternal(Order order, OrderStatus targetStatus, String reason) {
-        order.transitionTo(targetStatus, reason);
-        if (targetStatus == OrderStatus.CANCELLED) {
+    private OrderDtos.OrderResponseDto persistStateChangeAndNotify(Order order) {
+        if (order.getStatus() == OrderStatus.CANCELLED) {
             for (OrderItem item : order.getItems()) {
                 if (item.getVariant() != null) {
                     item.getVariant().restoreStock(item.getQuantity());
@@ -304,7 +291,7 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         // Observer Pattern via Spring ApplicationEventPublisher
         try {
-            eventPublisher.publishEvent(new OrderStatusChangedEvent(saved, targetStatus));
+            eventPublisher.publishEvent(new OrderStatusChangedEvent(saved, saved.getStatus()));
         } catch (Exception ignored) {
             // Keep order state transition resilient even if a downstream observer fails
         }

@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -115,11 +114,17 @@ public class AccountService {
         List<UserAddress> existing = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
         boolean makeDefault = request.isDefault() || existing.isEmpty();
         if (makeDefault) {
-            existing.forEach(a -> a.setDefault(false));
+            existing.forEach(UserAddress::unmarkDefault);
             userAddressRepository.saveAll(existing);
         }
 
-        String fullAddr = buildFullAddress(request);
+        String fullAddr = UserAddress.composeFullAddress(
+                request.getStreetAddress(),
+                request.getWard(),
+                request.getDistrict(),
+                request.getProvince(),
+                request.getFullAddress()
+        );
         String phoneInput = request.getPhone() != null ? request.getPhone().trim() : "";
 
         // Tự động cập nhật số điện thoại cho hồ sơ người dùng nếu tài khoản chưa có số điện thoại
@@ -149,28 +154,25 @@ public class AccountService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ADDRESS_NOT_FOUND));
 
         List<UserAddress> existing = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
-        if (request.isDefault() || existing.size() == 1) {
-            existing.forEach(a -> a.setDefault(a.getId().equals(id)));
-            userAddressRepository.saveAll(existing);
-            address.setDefault(true);
-        } else if (address.isDefault()) {
-            address.setDefault(false);
-            existing.stream()
-                    .filter(a -> !a.getId().equals(id))
-                    .findFirst()
-                    .ifPresent(other -> {
-                        other.setDefault(true);
-                        userAddressRepository.save(other);
-                    });
-        }
+        address.rebalanceDefaultAmong(existing, request.isDefault());
+        userAddressRepository.saveAll(existing);
 
-        address.setRecipientName(request.getRecipientName().trim());
-        address.setPhone(request.getPhone().trim());
-        address.setProvince(request.getProvince());
-        address.setDistrict(request.getDistrict());
-        address.setWard(request.getWard());
-        address.setStreetAddress(request.getStreetAddress());
-        address.setFullAddress(buildFullAddress(request));
+        String fullAddr = UserAddress.composeFullAddress(
+                request.getStreetAddress(),
+                request.getWard(),
+                request.getDistrict(),
+                request.getProvince(),
+                request.getFullAddress()
+        );
+        address.updateDetails(
+                request.getRecipientName(),
+                request.getPhone(),
+                request.getProvince(),
+                request.getDistrict(),
+                request.getWard(),
+                request.getStreetAddress(),
+                fullAddr
+        );
         return toAddressDto(userAddressRepository.save(address));
     }
 
@@ -186,7 +188,7 @@ public class AccountService {
             List<UserAddress> remaining = userAddressRepository.findByUserIdOrderByIsDefaultDescIdDesc(user.getId());
             if (!remaining.isEmpty()) {
                 UserAddress nextDefault = remaining.get(0);
-                nextDefault.setDefault(true);
+                nextDefault.markAsDefault();
                 userAddressRepository.save(nextDefault);
             }
         }
@@ -216,21 +218,6 @@ public class AccountService {
                     wishlistRepository.save(Wishlist.builder().user(user).product(product).build());
                     return true;
                 });
-    }
-
-    private String buildFullAddress(AuthDtos.AddressUpsertRequest req) {
-        if (req.getFullAddress() != null && !req.getFullAddress().isBlank()) {
-            return req.getFullAddress().trim();
-        }
-        String joined = Stream.of(req.getStreetAddress(), req.getWard(), req.getDistrict(), req.getProvince())
-                .filter(s -> s != null && !s.isBlank())
-                .map(String::trim)
-                .reduce((a, b) -> a + ", " + b)
-                .orElse("");
-        if (joined.isBlank()) {
-            throw new BusinessException(ErrorCode.ADDRESS_DETAIL_EMPTY);
-        }
-        return joined;
     }
 
     private AuthDtos.AddressDto toAddressDto(UserAddress a) {

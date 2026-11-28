@@ -11,7 +11,6 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.time.LocalDateTime;
 
@@ -19,7 +18,6 @@ import java.time.LocalDateTime;
 @Table(name = "notifications")
 @AttributeOverride(name = "updatedAt", column = @Column(name = "updated_at"))
 @Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Notification extends BaseEntity {
 
@@ -39,11 +37,9 @@ public class Notification extends BaseEntity {
     @Column(name = "order_code", length = 50)
     private String orderCode;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "is_read", nullable = false)
     private boolean isRead = false;
 
-    @Setter(AccessLevel.NONE)
     @Column(name = "read_at")
     private LocalDateTime readAt;
 

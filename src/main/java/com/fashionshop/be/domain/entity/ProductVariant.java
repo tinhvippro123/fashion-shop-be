@@ -26,6 +26,8 @@ import java.math.RoundingMode;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductVariant extends BaseEntity {
 
+    private static final BigDecimal DEFAULT_COST_RATIO = new BigDecimal("0.55");
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_color_id", nullable = false)
     private ProductColor productColor;
@@ -75,6 +77,13 @@ public class ProductVariant extends BaseEntity {
         this.price = resolvedPrice;
         this.costPrice = resolvedCost;
         this.stock = resolvedStock;
+    }
+
+    public static BigDecimal estimateDefaultCostPrice(BigDecimal sellingPrice) {
+        if (sellingPrice == null || sellingPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return sellingPrice.multiply(DEFAULT_COST_RATIO).setScale(0, RoundingMode.HALF_UP);
     }
 
     public BigDecimal getBaseSellingPrice() {
