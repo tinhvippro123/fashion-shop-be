@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fashionshop.be.domain.entity.Banner;
 import com.fashionshop.be.domain.entity.Category;
 import com.fashionshop.be.domain.entity.Color;
+import com.fashionshop.be.domain.entity.ContactMessage;
 import com.fashionshop.be.domain.entity.Order;
 import com.fashionshop.be.domain.entity.OrderItem;
 import com.fashionshop.be.domain.entity.Product;
@@ -32,6 +33,7 @@ import com.fashionshop.be.mapper.CatalogMapper;
 import com.fashionshop.be.repository.BannerRepository;
 import com.fashionshop.be.repository.CategoryRepository;
 import com.fashionshop.be.repository.ColorRepository;
+import com.fashionshop.be.repository.ContactMessageRepository;
 import com.fashionshop.be.repository.OrderRepository;
 import com.fashionshop.be.repository.ProductRepository;
 import com.fashionshop.be.repository.ProductVariantRepository;
@@ -80,6 +82,7 @@ public class DataInitializer implements CommandLineRunner {
     private final ReviewRepository reviewRepository;
     private final WishlistRepository wishlistRepository;
     private final BannerRepository bannerRepository;
+    private final ContactMessageRepository contactMessageRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -90,6 +93,7 @@ public class DataInitializer implements CommandLineRunner {
         if (userRepository.count() > 0) {
             sanitizeLegacyDataIfNeeded();
             seedBannersIfEmpty();
+            seedContactsIfEmpty();
             return;
         }
 
@@ -386,6 +390,7 @@ public class DataInitializer implements CommandLineRunner {
         wishlistRepository.save(Wishlist.builder().user(customer1).product(p1).build());
         wishlistRepository.save(Wishlist.builder().user(customer1).product(p3).build());
         seedBannersIfEmpty();
+        seedContactsIfEmpty();
     }
 
     private void seedBannersIfEmpty() {
@@ -456,6 +461,109 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
 
         log.info("Initialized default banners (2 HERO, 4 FEATURED).");
+    }
+
+    private void seedContactsIfEmpty() {
+        if (contactMessageRepository.count() > 0) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        ContactMessage c1 = ContactMessage.builder()
+                .fullName("Nguyễn Minh Anh")
+                .email("khachhang@gmail.com")
+                .phone("0901234567")
+                .subject("Tư vấn chọn size & sản phẩm")
+                .message("Chào LUXE, mình cao 1m62 nặng 51kg, số đo vòng eo 67cm thì mặc mẫu Đầm A xếp ly Rose Cobalt (LX-W001) size S hay size M sẽ vừa đẹp ạ?")
+                .build();
+        c1.reply("Chào Minh Anh, với chiều cao 1m62, cân nặng 51kg và vòng eo 67cm thì bạn chọn size M của mẫu Đầm A xếp ly Rose Cobalt sẽ ôm nhẹ phần eo vừa vặn và thoải mái nhất khi di chuyển nhé!");
+        c1 = contactMessageRepository.save(c1);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(8).withHour(10).withMinute(15),
+                now.minusDays(8).withHour(11).withMinute(5),
+                now.minusDays(8).withHour(11).withMinute(5),
+                c1.getId()
+        );
+
+        ContactMessage c2 = ContactMessage.builder()
+                .fullName("Lê Hoàng Nam")
+                .email("lehoangnam@gmail.com")
+                .phone("0987654321")
+                .subject("Đổi trả & Bảo hành")
+                .message("Mình vừa nhận mẫu Wool Jacket - Áo khoác sơ mi dạ lông cừu (LX-M011) màu Be rất ưng form. Shop cho mình hỏi mẫu này giặt hấp ở tiệm hay tự giặt tay ở nhà được không ạ?")
+                .build();
+        c2.reply("Cảm ơn Hoàng Nam đã tin chọn LUXE! Đối với dòng Wool Jacket 100% dạ lông cừu khâu tay (LX-M011), bạn bắt buộc chỉ giặt khô (Dry Clean) tại tiệm chuyên nghiệp, tuyệt đối không giặt nước để giữ nguyên bề mặt sợi lông cừu và phom vai áo nhé.");
+        c2 = contactMessageRepository.save(c2);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(5).withHour(14).withMinute(30),
+                now.minusDays(5).withHour(15).withMinute(12),
+                now.minusDays(5).withHour(15).withMinute(12),
+                c2.getId()
+        );
+
+        ContactMessage c3 = ContactMessage.builder()
+                .fullName("Trần Thị Bảo Ngọc")
+                .email("tranthibao@gmail.com")
+                .phone("0912345678")
+                .subject("Hỗ trợ đơn hàng")
+                .message("Shop kiểm tra giúp mình đơn hàng giao về 25 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội dự kiến hôm nào nhận được hàng vậy ạ? Mình cần kịp diện đi họp đầu tuần tới.")
+                .build();
+        c3.reply("Chào Bảo Ngọc, đơn hàng của bạn đã được bàn giao cho đơn vị chuyển phát nhanh và dự kiến giao tới địa chỉ Tràng Tiền, Hà Nội trong vòng 2 - 3 ngày làm việc (trước thứ Bảy tuần này). Bạn có thể theo dõi hành trình trực tiếp tại mục Tra cứu đơn hàng nhé!");
+        c3 = contactMessageRepository.save(c3);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(3).withHour(9).withMinute(20),
+                now.minusDays(3).withHour(9).withMinute(55),
+                now.minusDays(3).withHour(9).withMinute(55),
+                c3.getId()
+        );
+
+        ContactMessage c4 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Phạm Thu Hà")
+                .email("phamthuha.work@gmail.com")
+                .phone("0938112233")
+                .subject("Tư vấn chọn size & sản phẩm")
+                .message("Cho mình hỏi mẫu Áo khoác Elysian Tweed (LX-W015) màu Vàng kem hiện còn sẵn size S không ạ? Mình cao 1m60 nặng 47kg mặc khoác ngoài đầm liền có bị kích vai không shop?")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusDays(1).withHour(19).withMinute(40),
+                now.minusDays(1).withHour(19).withMinute(40),
+                c4.getId()
+        );
+
+        ContactMessage c5 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Đặng Quốc Khánh")
+                .email("quockhanh.dang@gmail.com")
+                .phone("0974556677")
+                .subject("Đổi trả & Bảo hành")
+                .message("Mình mới nhận Áo Polo Cool Air Relax (LX-M006) màu Đen size M chiều qua nhưng mặc hơi ôm phần vai, áo còn nguyên tag chưa giặt. Nhờ CSKH hướng dẫn mình thủ tục đổi sang size L nhé!")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusHours(9),
+                now.minusHours(9),
+                c5.getId()
+        );
+
+        ContactMessage c6 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Võ Ngọc Lan")
+                .email("ngoclan.vo@gmail.com")
+                .phone("0919887766")
+                .subject("Hợp tác & Góp ý")
+                .message("Mình rất thích chất vải của mẫu Áo sơ mi lụa cổ V (LX-W009) vừa mua tuần trước, mặc đi làm mát và đứng phom. Hy vọng BST tới LUXE ra thêm tông xanh pastel hoặc hồng phấn cho dòng sơ mi lụa này ạ!")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusHours(3),
+                now.minusHours(3),
+                c6.getId()
+        );
+
+        log.info("Initialized 6 sample customer contact messages (3 REPLIED, 3 NEW).");
     }
 
     private void sanitizeLegacyDataIfNeeded() {
@@ -783,45 +891,72 @@ public class DataInitializer implements CommandLineRunner {
             JsonNode root = objectMapper.readTree(is);
             if (!root.isArray() || root.isEmpty()) return;
 
+            Map<String, Long> categoryIdBySlug = new HashMap<>();
+            List<Map<String, Object>> catRows = jdbcTemplate.queryForList("SELECT id, slug FROM categories");
+            for (Map<String, Object> row : catRows) {
+                String cSlug = (String) row.get("slug");
+                Number cId = (Number) row.get("id");
+                if (cSlug != null && cId != null) {
+                    categoryIdBySlug.put(cSlug.toLowerCase(Locale.ROOT), cId.longValue());
+                }
+            }
+
+            int syncedCount = 0;
             for (JsonNode pNode : root) {
                 String slug = pNode.path("slug").asText();
                 String desc = pNode.path("description").asText("");
+                String catKey = pNode.path("categoryKey").asText("");
+                String jsonMaterial = pNode.path("material").asText("").trim();
+                String jsonCare = pNode.path("careInstructions").asText("").trim();
 
-                List<Long> productIds = jdbcTemplate.queryForList("SELECT id FROM products WHERE slug = ?", Long.class, slug);
-                if (productIds.isEmpty()) continue;
-                Long productId = productIds.get(0);
+                String sku = pNode.path("sku").asText("");
+                List<Map<String, Object>> prodRows = jdbcTemplate.queryForList(
+                        "SELECT id, description, care_instructions FROM products WHERE slug = ? OR (sku_prefix IS NOT NULL AND UPPER(sku_prefix) = UPPER(?))",
+                        slug, sku);
+                if (prodRows.isEmpty()) continue;
+                Long productId = ((Number) prodRows.get(0).get("id")).longValue();
+                String currentDesc = (String) prodRows.get(0).get("description");
+                String currentCare = (String) prodRows.get(0).get("care_instructions");
 
-                if (desc != null && !desc.isBlank()) {
-                    jdbcTemplate.update(
-                            "UPDATE products SET description = ? WHERE id = ? AND (" +
-                            "  description IS NULL OR TRIM(description) = '' OR LENGTH(description) < 420 OR description LIKE '%Metagent%'" +
-                            ")",
-                            desc,
-                            productId
-                    );
-                }
+                String resolvedMaterial = !jsonMaterial.isEmpty()
+                        ? jsonMaterial
+                        : resolveSeedMaterial(slug, pNode.path("name").asText(""), catKey);
+                String resolvedCare = !jsonCare.isEmpty()
+                        ? jsonCare
+                        : resolveSeedCareInstructions(resolvedMaterial);
+                Long resolvedCatId = categoryIdBySlug.get(catKey.toLowerCase(Locale.ROOT));
 
-                String resolvedMaterial = resolveSeedMaterial(
-                        slug,
-                        pNode.path("name").asText(""),
-                        pNode.path("categoryKey").asText("")
-                );
-                if (resolvedMaterial != null && !resolvedMaterial.isBlank()) {
+                boolean needsStandardSync = currentCare == null
+                        || currentCare.isBlank()
+                        || !currentCare.contains("Nhiệt độ của bàn là tùy theo từng loại vải")
+                        || currentDesc == null
+                        || currentDesc.isBlank()
+                        || currentDesc.contains("Thông tin người mẫu:")
+                        || currentDesc.contains("* Lưu ý:")
+                        || currentDesc.contains("Mẫu mặc size: L Lưu ý:")
+                        || currentDesc.contains("Mẫu mặc size M Lưu ý:")
+                        || currentDesc.contains("Metagent")
+                        || currentDesc.contains("IVY moda");
+
+                if (needsStandardSync) {
+                    if (resolvedCatId != null) {
+                        jdbcTemplate.update(
+                                "UPDATE products SET description = ?, material = ?, care_instructions = ?, category_id = ? WHERE id = ?",
+                                desc, resolvedMaterial, resolvedCare, resolvedCatId, productId
+                        );
+                    } else {
+                        jdbcTemplate.update(
+                                "UPDATE products SET description = ?, material = ?, care_instructions = ? WHERE id = ?",
+                                desc, resolvedMaterial, resolvedCare, productId
+                        );
+                    }
+                    syncedCount++;
+                } else if (resolvedMaterial != null && !resolvedMaterial.isBlank()) {
                     jdbcTemplate.update(
                             "UPDATE products SET material = ? WHERE id = ? AND (material IS NULL OR TRIM(material) = '')",
-                            resolvedMaterial,
-                            productId
+                            resolvedMaterial, productId
                     );
                 }
-
-                String resolvedCare = resolveSeedCareInstructions(resolvedMaterial);
-                jdbcTemplate.update(
-                        "UPDATE products SET care_instructions = ? WHERE id = ? AND (" +
-                        "  care_instructions IS NULL OR TRIM(care_instructions) = '' OR LENGTH(care_instructions) < 450" +
-                        ")",
-                        resolvedCare,
-                        productId
-                );
 
                 JsonNode colorsNode = pNode.path("colors");
                 if (colorsNode.isArray()) {
@@ -854,7 +989,7 @@ public class DataInitializer implements CommandLineRunner {
                     }
                 }
             }
-            log.info("Synchronized descriptions and all images from luxe-products.json into database via JDBC.");
+            log.info("Synchronized {} LUXE products and images from luxe-products.json into database via JDBC.", syncedCount);
         } catch (Exception e) {
             log.warn("Notice in syncLuxeProductsData: {}", e.getMessage(), e);
         }
@@ -897,7 +1032,17 @@ public class DataInitializer implements CommandLineRunner {
 
                 Category category = resolveSeedCategory(catKey, gender, slug, catMap, defaultCategory);
 
-                String seedMaterial = resolveSeedMaterial(slug, name, catKey);
+                String jsonMaterial = pNode.path("material").asText("").trim();
+                String seedMaterial = !jsonMaterial.isEmpty()
+                        ? jsonMaterial
+                        : resolveSeedMaterial(slug, name, catKey);
+                String jsonCare = pNode.path("careInstructions").asText("").trim();
+                String seedCare = !jsonCare.isEmpty()
+                        ? jsonCare
+                        : resolveSeedCareInstructions(seedMaterial);
+                String seedDesc = (desc != null && (desc.contains("<p") || desc.contains("<ul") || desc.contains("<div")))
+                        ? desc
+                        : formatDescriptionToHtml(desc, name);
                 Product product = Product.builder()
                         .category(category)
                         .name(name)
@@ -910,8 +1055,8 @@ public class DataInitializer implements CommandLineRunner {
                         .isBestSeller(isBestSeller)
                         .isActive(true)
                         .material(seedMaterial)
-                        .careInstructions(resolveSeedCareInstructions(seedMaterial))
-                        .description(formatDescriptionToHtml(desc, name))
+                        .careInstructions(seedCare)
+                        .description(seedDesc)
                         .build();
 
                 BigDecimal costPrice = basePrice.multiply(new BigDecimal("0.50"));
@@ -1180,28 +1325,17 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private String resolveSeedCareInstructions(String material) {
-        String m = (material == null ? "" : material.toLowerCase(Locale.ROOT));
-        String specificNote;
-        if (m.contains("tweed") || m.contains("dạ lông cừu") || m.contains("chần bông")) {
-            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Khuyến khích áp dụng phương pháp <strong>giặt khô chuyên nghiệp</strong>, hạn chế giặt ướt hoặc vắt xoắn mạnh để bảo toàn cấu trúc bề mặt sợi và phom dáng thiết kế.</li>";
-        } else if (m.contains("lụa") || m.contains("ren") || m.contains("modal")) {
-            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Ưu tiên <strong>giặt tay nhẹ nhàng</strong> với nước lạnh và dung dịch giặt dịu nhẹ; ủi hơi nước ở nhiệt độ thấp dưới 110°C.</li>";
-        } else if (m.contains("len")) {
-            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Sau khi giặt nhẹ bằng tay, bắt buộc <strong>phơi ngang</strong> trên mặt phẳng thoáng gió để tránh bai giãn hoặc chảy xệ phom áo.</li>";
-        } else if (m.contains("denim")) {
-            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Lộn mặt trái, cài khuy trước khi giặt; hạn chế giặt máy thường xuyên và không giặt chung với trang phục sáng màu.</li>";
-        } else {
-            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Có thể giặt tay hoặc giặt máy ở chế độ nhẹ (Gentle) dưới 30°C; ủi mặt trái ở mức nhiệt trung bình - thấp để giữ phẳng phom vải.</li>";
-        }
-
-        return "<p><strong>Chi tiết bảo quản sản phẩm:</strong></p>"
-                + "<ul>"
-                + specificNote
-                + "<li>Các sản phẩm thuộc dòng thiết kế cao cấp và áo khoác đặc thù (dạ, tweed, lông cừu, chần bông) chỉ nên giặt khô, tránh ngâm giặt ướt lâu làm ảnh hưởng bề mặt vải.</li>"
-                + "<li>Vải voan, lụa, chiffon, ren hai lớp nên giặt bằng tay với xà phòng pha loãng, tuyệt đối không sử dụng chất tẩy rửa mạnh.</li>"
-                + "<li>Vải dệt kim (len, thun dệt kim) sau khi giặt cần phơi ngang trên giàn phơi để giữ chuẩn phom vai.</li>"
-                + "<li>Phân loại rõ sản phẩm đậm màu và sáng màu trước khi giặt; giặt ngay các sản phẩm dễ phai màu, không ngâm sản phẩm quá lâu trong nước giặt.</li>"
-                + "<li>Phơi trang phục tại nơi thoáng mát, có gió tự nhiên, tránh ánh nắng gay gắt chiếu trực tiếp để giữ độ bền màu lâu dài.</li>"
-                + "</ul>";
+        return "<p>Chi tiết bảo quản sản phẩm :</p>\r\n\r\n"
+                + "<p><strong>* Các sản phẩm thuộc dòng cao cấp (Senora) và áo khoác (dạ, tweed, lông, phao) chỉ giặt khô, tuyệt đối không giặt ướt.</strong></p>\r\n\r\n"
+                + "<p>* Vải dệt kim: sau khi giặt sản phẩm phải được phơi ngang tránh bai giãn.</p>\r\n\r\n"
+                + "<p>* Vải voan, lụa, chiffon nên giặt bằng tay.</p>\r\n\r\n"
+                + "<p>* Vải thô, tuytsi, kaki không có phối hay trang trí đá cườm thì có thể giặt máy.</p>\r\n\r\n"
+                + "<p>* Vải thô, tuytsi, kaki có phối màu tương phản hay trang trí voan, lụa, đá cườm thì cần giặt tay.</p>\r\n\r\n"
+                + "<p>* Đồ Jeans nên hạn chế giặt bằng máy giặt vì sẽ làm phai màu jeans. Nếu giặt thì nên lộn trái sản phẩm khi giặt, đóng khuy, kéo khóa, không nên giặt chung cùng đồ sáng màu, tránh dính màu vào các sản phẩm khác.</p>\r\n\r\n"
+                + "<p>* Các sản phẩm cần được giặt ngay không ngâm tránh bị loang màu, phân biệt màu và loại vải để tránh trường hợp vải phai. Không nên giặt sản phẩm với xà phòng có chất tẩy mạnh, nên giặt cùng xà phòng pha loãng.</p>\r\n\r\n"
+                + "<p>* Các sản phẩm có thể giặt bằng máy thì chỉ nên để chế độ giặt nhẹ, vắt mức trung bình và nên phân các loại sản phẩm cùng màu và cùng loại vải khi giặt.</p>\r\n\r\n"
+                + "<p>* Nên phơi sản phẩm tại chỗ thoáng mát, tránh ánh nắng trực tiếp sẽ dễ bị phai bạc màu, nên làm khô quần áo bằng cách phơi ở những điểm gió sẽ giữ màu vải tốt hơn.</p>\r\n\r\n"
+                + "<p>* Những chất vải 100% cotton, không nên phơi sản phẩm bằng mắc áo mà nên vắt ngang sản phẩm lên dây phơi để tránh tình trạng rạn vải.</p>\r\n\r\n"
+                + "<p>* Khi ủi sản phẩm bằng bàn là và sử dụng chế độ hơi nước sẽ làm cho sản phẩm dễ ủi phẳng, mát và không bị cháy, giữ màu sản phẩm được đẹp và bền lâu hơn. Nhiệt độ của bàn là tùy theo từng loại vải.</p>";
     }
 }
