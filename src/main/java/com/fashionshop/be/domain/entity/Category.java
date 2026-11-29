@@ -112,20 +112,25 @@ public class Category extends BaseEntity {
     public Set<Long> collectSubtreeIds() {
         Set<Long> ids = new LinkedHashSet<>();
         Set<Category> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        collectIdsRecursive(ids, visited);
+        java.util.ArrayDeque<Category> stack = new java.util.ArrayDeque<>();
+        stack.push(this);
+        while (!stack.isEmpty()) {
+            Category current = stack.pop();
+            if (current == null || !visited.add(current)) {
+                continue;
+            }
+            if (current.getId() != null) {
+                ids.add(current.getId());
+            }
+            List<Category> currentChildren = current.getChildren();
+            for (int i = currentChildren.size() - 1; i >= 0; i--) {
+                Category child = currentChildren.get(i);
+                if (child != null) {
+                    stack.push(child);
+                }
+            }
+        }
         return ids;
-    }
-
-    private void collectIdsRecursive(Set<Long> accumulator, Set<Category> visited) {
-        if (!visited.add(this)) {
-            return;
-        }
-        if (this.getId() != null) {
-            accumulator.add(this.getId());
-        }
-        for (Category child : this.children) {
-            child.collectIdsRecursive(accumulator, visited);
-        }
     }
 
     public boolean belongsToRoot(String rootSlug) {
@@ -135,10 +140,10 @@ public class Category extends BaseEntity {
         Set<Category> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Category cursor = this;
         while (cursor != null && visited.add(cursor)) {
-            if (rootSlug.equalsIgnoreCase(cursor.slug)) {
+            if (rootSlug.equalsIgnoreCase(cursor.getSlug())) {
                 return true;
             }
-            cursor = cursor.parent;
+            cursor = cursor.getParent();
         }
         return false;
     }

@@ -793,7 +793,8 @@ public class DataInitializer implements CommandLineRunner {
                 return List.of();
             }
 
-            Category defaultCategory = catMap.values().stream().findFirst().orElse(null);
+            Category defaultCategory = catMap.getOrDefault("dam-cong-so-nu",
+                    catMap.values().stream().findFirst().orElse(null));
 
             List<Product> seeded = new ArrayList<>();
             for (JsonNode pNode : root) {
@@ -801,6 +802,7 @@ public class DataInitializer implements CommandLineRunner {
                 String slug = pNode.path("slug").asText();
                 String sku = pNode.path("sku").asText();
                 String catKey = pNode.path("categoryKey").asText();
+                String gender = pNode.path("gender").asText();
                 BigDecimal basePrice = new BigDecimal(pNode.path("basePrice").asText("0"));
                 int discount = pNode.path("discountPercent").asInt(0);
                 boolean isNew = pNode.path("isNew").asBoolean(false);
@@ -812,7 +814,7 @@ public class DataInitializer implements CommandLineRunner {
                     continue;
                 }
 
-                Category category = catMap.getOrDefault(catKey, defaultCategory);
+                Category category = resolveSeedCategory(catKey, gender, slug, catMap, defaultCategory);
 
                 Product product = Product.builder()
                         .category(category)
@@ -896,6 +898,44 @@ public class DataInitializer implements CommandLineRunner {
             log.error("Failed to seed LUXE products from json", e);
             return List.of();
         }
+    }
+
+    private Category resolveSeedCategory(
+            String catKey,
+            String gender,
+            String slug,
+            Map<String, Category> catMap,
+            Category defaultCategory
+    ) {
+        if (catMap.containsKey(catKey)) {
+            return catMap.get(catKey);
+        }
+        String s = slug == null ? "" : slug.toLowerCase(Locale.ROOT);
+        return switch (catKey == null ? "" : catKey) {
+            case "dam" -> (s.contains("xoe") || s.contains("dam-a"))
+                    ? catMap.getOrDefault("dam-xoe-nu", defaultCategory)
+                    : catMap.getOrDefault("dam-cong-so-nu", defaultCategory);
+            case "ao-nu" -> (s.contains("khoac") || s.contains("jacket") || s.contains("tweed"))
+                    ? catMap.getOrDefault("ao-khoac-nu", defaultCategory)
+                    : catMap.getOrDefault("ao-so-mi-nu", defaultCategory);
+            case "quan-nu" -> {
+                if (s.contains("chan-vay")) {
+                    yield (s.contains("ren") || s.contains("xoe"))
+                            ? catMap.getOrDefault("chan-vay-xoe-nu", defaultCategory)
+                            : catMap.getOrDefault("chan-vay-a-nu", defaultCategory);
+                }
+                yield catMap.getOrDefault("quan-au-nu", defaultCategory);
+            }
+            case "ao-nam" -> s.contains("polo")
+                    ? catMap.getOrDefault("ao-polo-nam", defaultCategory)
+                    : catMap.getOrDefault("ao-so-mi-nam", defaultCategory);
+            case "quan-nam" -> s.contains("short")
+                    ? catMap.getOrDefault("quan-short-nam", defaultCategory)
+                    : catMap.getOrDefault("quan-dai-nam", defaultCategory);
+            default -> "nam".equalsIgnoreCase(gender)
+                    ? catMap.getOrDefault("ao-so-mi-nam", defaultCategory)
+                    : defaultCategory;
+        };
     }
 
     private void seedHistoricalOrder(

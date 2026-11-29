@@ -138,8 +138,10 @@ public class CategoryService {
         if (slug == null || slug.isBlank()) {
             return Set.of();
         }
-        return categoryRepository.findBySlug(slug.trim())
-                .map(Category::collectSubtreeIds)
-                .orElse(Set.of());
+        String cleanSlug = slug.trim();
+        return categoryRepository.findAllByOrderByIdAsc().stream()
+                .filter(c -> c.getId() != null && c.belongsToRoot(cleanSlug))
+                .map(Category::getId)
+                .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
     }
 }
