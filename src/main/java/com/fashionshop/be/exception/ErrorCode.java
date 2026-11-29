@@ -91,7 +91,9 @@ public enum ErrorCode {
     PAYMENT_INVALID("Đơn hàng không hợp lệ để tạo liên kết thanh toán"),
     PAYMENT_AMOUNT_MISMATCH("Số tiền giao dịch thanh toán không khớp với tổng giá trị đơn hàng"),
     VNPAY_SIGNATURE_MISSING("Thiếu chữ ký số bảo mật từ VNPay"),
-    VNPAY_SIGNATURE_INVALID("Chữ ký số VNPay không hợp lệ");
+    VNPAY_SIGNATURE_INVALID("Chữ ký số VNPay không hợp lệ"),
+    EXCEL_EXPORT_FAILED("Không thể khởi tạo tệp báo cáo Excel"),
+    EXCEL_IMPORT_INVALID("Dữ liệu tệp Excel nhập kho không hợp lệ");
 
     private final String message;
 

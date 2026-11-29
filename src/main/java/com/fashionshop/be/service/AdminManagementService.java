@@ -28,6 +28,7 @@ public class AdminManagementService {
     private final AdminVoucherService adminVoucherService;
     private final AdminCustomerService adminCustomerService;
     private final ReviewService reviewService;
+    private final AdminExcelService adminExcelService;
 
     // ================== ANALYTICS & DASHBOARD ==================
 
@@ -230,5 +231,36 @@ public class AdminManagementService {
     @Transactional
     public void deleteReview(Long id) {
         reviewService.deleteReview(id);
+    }
+
+    // ================== EXCEL IMPORT / EXPORT ==================
+
+    @Transactional(readOnly = true)
+    public byte[] exportOrdersExcel() {
+        return adminExcelService.exportOrdersExcel();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportCustomersExcel() {
+        return adminExcelService.exportCustomersExcel();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportStockImportsExcel() {
+        return adminExcelService.exportStockImportsExcel();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] generateStockImportTemplate() {
+        return adminExcelService.generateStockImportTemplate();
+    }
+
+    @Transactional
+    public AdminDtos.StockImportResponseDto importStockFromExcel(
+            org.springframework.web.multipart.MultipartFile file,
+            String supplierName,
+            String note
+    ) {
+        return adminExcelService.importStockFromExcel(file, supplierName, note);
     }
 }

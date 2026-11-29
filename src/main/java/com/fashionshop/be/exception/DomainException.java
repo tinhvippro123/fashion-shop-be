@@ -14,5 +14,10 @@ public abstract class DomainException extends RuntimeException {
         super(errorCode.getMessage());
         this.errorCode = errorCode;
     }
+
+    protected DomainException(ErrorCode errorCode, String detailMessage) {
+        super(detailMessage != null && !detailMessage.isBlank() ? detailMessage : errorCode.getMessage());
+        this.errorCode = errorCode;
+    }
 }
 

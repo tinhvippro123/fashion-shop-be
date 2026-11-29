@@ -45,10 +45,14 @@ public class ApiResponse<T> {
     }
 
     public static <T> ApiResponse<T> error(ErrorCode errorCode, T data) {
+        return error(errorCode, errorCode.getMessage(), data);
+    }
+
+    public static <T> ApiResponse<T> error(ErrorCode errorCode, String customMessage, T data) {
         return ApiResponse.<T>builder()
                 .success(false)
                 .code(errorCode.name())
-                .message(errorCode.getMessage())
+                .message(customMessage != null && !customMessage.isBlank() ? customMessage : errorCode.getMessage())
                 .data(data)
                 .build();
     }

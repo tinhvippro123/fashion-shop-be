@@ -267,4 +267,47 @@ public class AdminController {
         adminManagementService.deleteReview(id);
         return ApiResponse.ok("Đã xóa đánh giá", null);
     }
+
+    // ================== EXCEL IMPORT / EXPORT ==================
+
+    @GetMapping("/orders/export")
+    public org.springframework.http.ResponseEntity<byte[]> exportOrdersExcel() {
+        return buildExcelAttachment("bao-cao-don-hang-luxe.xlsx", adminManagementService.exportOrdersExcel());
+    }
+
+    @GetMapping("/customers/export")
+    public org.springframework.http.ResponseEntity<byte[]> exportCustomersExcel() {
+        return buildExcelAttachment("danh-sach-khach-hang-luxe.xlsx", adminManagementService.exportCustomersExcel());
+    }
+
+    @GetMapping("/stock-imports/export")
+    public org.springframework.http.ResponseEntity<byte[]> exportStockImportsExcel() {
+        return buildExcelAttachment("bao-cao-nhap-kho-luxe.xlsx", adminManagementService.exportStockImportsExcel());
+    }
+
+    @GetMapping("/stock-imports/template")
+    public org.springframework.http.ResponseEntity<byte[]> downloadStockImportTemplate() {
+        return buildExcelAttachment("mau-nhap-kho-luxe.xlsx", adminManagementService.generateStockImportTemplate());
+    }
+
+    @PostMapping(value = "/stock-imports/import-excel", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<AdminDtos.StockImportResponseDto> importStockFromExcel(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @org.springframework.web.bind.annotation.RequestParam("supplierName") String supplierName,
+            @org.springframework.web.bind.annotation.RequestParam(value = "note", required = false) String note
+    ) {
+        return ApiResponse.ok(
+                "Nhập kho từ tệp Excel và cập nhật giá vốn bình quân thành công",
+                adminManagementService.importStockFromExcel(file, supplierName, note)
+        );
+    }
+
+    private static org.springframework.http.ResponseEntity<byte[]> buildExcelAttachment(String fileName, byte[] bytes) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
 }

@@ -60,6 +60,15 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Query("SELECT UPPER(pv.sku) FROM ProductVariant pv WHERE UPPER(pv.sku) IN :upperSkus")
     Set<String> findExistingUpperSkusIn(@Param("upperSkus") Collection<String> upperSkus);
 
+    @EntityGraph(attributePaths = {
+            "size",
+            "productColor",
+            "productColor.color",
+            "productColor.product"
+    })
+    @Query("SELECT pv FROM ProductVariant pv WHERE UPPER(pv.sku) IN :upperSkus")
+    List<ProductVariant> findAllWithDetailsByUpperSkuIn(@Param("upperSkus") Collection<String> upperSkus);
+
     /**
      * Khóa bi quan (Pessimistic Write Lock - SELECT ... FOR UPDATE)
      * Ngăn chặn hoàn toàn hiện tượng Race Condition khi 2 khách hàng cùng đặt mua 1 sản phẩm tại cùng 1 tích tắc.

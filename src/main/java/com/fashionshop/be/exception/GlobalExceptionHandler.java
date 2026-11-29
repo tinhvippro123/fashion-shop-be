@@ -67,13 +67,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Object>> handleBusinessException(BusinessException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(ex.getErrorCode()));
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
     }
 
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ApiResponse<Object>> handleDomainException(DomainException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(ex.getErrorCode()));
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
