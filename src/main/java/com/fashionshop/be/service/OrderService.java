@@ -87,7 +87,8 @@ public class OrderService {
         String normalizedRecipientName = SlugUtils.normalizePersonName(request.getRecipientName());
 
         if (currentUser != null && request.getShippingAddress() != null && !request.getShippingAddress().isBlank()) {
-            saveShippingAddressToUserBookIfNotExists(currentUser, normalizedRecipientName, recipientPhone, request.getShippingAddress());
+            saveShippingAddressToUserBookIfNotExists(currentUser, normalizedRecipientName, recipientPhone,
+                    request.getShippingAddress());
         }
 
         Order order = Order.builder()
@@ -124,13 +125,15 @@ public class OrderService {
                 throw new ResourceNotFoundException(ErrorCode.VARIANT_NOT_FOUND);
             }
 
-            // OOP Encapsulation & Information Expert: ProductVariant validates sale availability before deducting stock
+            // OOP Encapsulation & Information Expert: ProductVariant validates sale
+            // availability before deducting stock
             variant.deductStock(itemReq.getQuantity());
 
             ProductColor pc = variant.getProductColor();
             Product product = pc.getProduct();
 
-            // GRASP Information Expert: ProductVariant calculates effective price; OrderItem calculates line total
+            // GRASP Information Expert: ProductVariant calculates effective price;
+            // OrderItem calculates line total
             BigDecimal effectiveUnitPrice = variant.getEffectivePrice();
             String img = pc.getImages().isEmpty() ? "" : pc.getImages().get(0).getImageUrl();
 
@@ -178,8 +181,7 @@ public class OrderService {
         PaymentStrategy paymentStrategy = paymentStrategyFactory.getStrategy(saved.getPaymentMethod());
         PaymentInitResult paymentResult = paymentStrategy.initiatePayment(
                 saved,
-                (clientIp == null || clientIp.isBlank()) ? "127.0.0.1" : clientIp
-        );
+                (clientIp == null || clientIp.isBlank()) ? "127.0.0.1" : clientIp);
         if (paymentResult.requiresRedirect()) {
             dto.setPaymentUrl(paymentResult.redirectUrl());
         }
@@ -282,7 +284,8 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderDtos.OrderResponseDto updateAdminOrderStatus(String idOrCode, OrderDtos.UpdateOrderStatusRequest request) {
+    public OrderDtos.OrderResponseDto updateAdminOrderStatus(String idOrCode,
+            OrderDtos.UpdateOrderStatusRequest request) {
         Order order = resolveOrder(idOrCode);
         OrderStatus targetStatus;
         try {
@@ -349,7 +352,8 @@ public class OrderService {
         return orderMapper.toOrderDto(order, reviewedProductIds, includeAdminPayload);
     }
 
-    private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone, String shippingAddress) {
+    private void saveShippingAddressToUserBookIfNotExists(User user, String recipientName, String phone,
+            String shippingAddress) {
         try {
             if (user.syncShippingAddressIfAbsent(recipientName, phone, shippingAddress)) {
                 userRepository.save(user);
