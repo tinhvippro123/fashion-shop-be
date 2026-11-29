@@ -217,7 +217,7 @@ public class CatalogDtos {
         private String description;
         @Size(max = 150, message = "Chất liệu không vượt quá 150 ký tự")
         private String material;
-        @Size(max = 500, message = "Hướng dẫn bảo quản không vượt quá 500 ký tự")
+        @Size(max = 3000, message = "Hướng dẫn bảo quản không vượt quá 3000 ký tự")
         private String careInstructions;
         @Digits(integer = 9, fraction = 0, message = "Giá bán phải là số nguyên VNĐ")
         @DecimalMin(value = "0", message = "Giá bán không được âm")

@@ -466,8 +466,61 @@ public class DataInitializer implements CommandLineRunner {
             jdbcTemplate.update("UPDATE banners SET title = 'ÁO NAM' WHERE title = 'ÁO POLO & SƠ MI NAM'");
             jdbcTemplate.update("UPDATE banners SET title = 'SẢN PHẨM SALE' WHERE title = 'ƯU ĐÃI ĐẶC BIỆT'");
             jdbcTemplate.update("UPDATE notifications SET updated_at = COALESCE(created_at, CURRENT_TIMESTAMP) WHERE updated_at IS NULL");
+            jdbcTemplate.update("UPDATE products SET is_new = FALSE WHERE is_new = TRUE AND is_best_seller = TRUE");
         } catch (Exception e) {
             log.warn("Notice in user sanitize: {}", e.getMessage());
+        }
+
+        // Dọn sạch sản phẩm nháp/test thủ công (VD: 'Test' / 'LUXE-69663') chưa phát sinh đơn hàng
+        try {
+            List<Long> testProductIds = jdbcTemplate.queryForList(
+                    "SELECT p.id FROM products p " +
+                    "WHERE (LOWER(TRIM(p.name)) = 'test' OR UPPER(TRIM(p.sku_prefix)) = 'LUXE-69663') " +
+                    "AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)",
+                    Long.class
+            );
+            for (Long testProdId : testProductIds) {
+                jdbcTemplate.update(
+                        "DELETE FROM stock_import_items WHERE variant_id IN (" +
+                        "  SELECT pv.id FROM product_variants pv " +
+                        "  JOIN product_colors pc ON pc.id = pv.product_color_id " +
+                        "  WHERE pc.product_id = ?" +
+                        ")",
+                        testProdId
+                );
+                jdbcTemplate.update(
+                        "DELETE FROM stock_imports WHERE NOT EXISTS (" +
+                        "  SELECT 1 FROM stock_import_items sii WHERE sii.stock_import_id = stock_imports.id" +
+                        ")"
+                );
+                jdbcTemplate.update(
+                        "DELETE FROM cart_items WHERE variant_id IN (" +
+                        "  SELECT pv.id FROM product_variants pv " +
+                        "  JOIN product_colors pc ON pc.id = pv.product_color_id " +
+                        "  WHERE pc.product_id = ?" +
+                        ")",
+                        testProdId
+                );
+                jdbcTemplate.update("DELETE FROM wishlists WHERE product_id = ?", testProdId);
+                jdbcTemplate.update("DELETE FROM reviews WHERE product_id = ?", testProdId);
+                jdbcTemplate.update(
+                        "DELETE FROM product_images WHERE product_color_id IN (" +
+                        "  SELECT id FROM product_colors WHERE product_id = ?" +
+                        ")",
+                        testProdId
+                );
+                jdbcTemplate.update(
+                        "DELETE FROM product_variants WHERE product_color_id IN (" +
+                        "  SELECT id FROM product_colors WHERE product_id = ?" +
+                        ")",
+                        testProdId
+                );
+                jdbcTemplate.update("DELETE FROM product_colors WHERE product_id = ?", testProdId);
+                jdbcTemplate.update("DELETE FROM products WHERE id = ?", testProdId);
+                log.info("Removed manual test product id={} cleanly.", testProdId);
+            }
+        } catch (Exception e) {
+            log.warn("Notice in test product cleanup: {}", e.getMessage());
         }
 
         try {
@@ -739,8 +792,36 @@ public class DataInitializer implements CommandLineRunner {
                 Long productId = productIds.get(0);
 
                 if (desc != null && !desc.isBlank()) {
-                    jdbcTemplate.update("UPDATE products SET description = ? WHERE id = ? AND (description IS NULL OR TRIM(description) = '')", desc, productId);
+                    jdbcTemplate.update(
+                            "UPDATE products SET description = ? WHERE id = ? AND (" +
+                            "  description IS NULL OR TRIM(description) = '' OR LENGTH(description) < 420 OR description LIKE '%Metagent%'" +
+                            ")",
+                            desc,
+                            productId
+                    );
                 }
+
+                String resolvedMaterial = resolveSeedMaterial(
+                        slug,
+                        pNode.path("name").asText(""),
+                        pNode.path("categoryKey").asText("")
+                );
+                if (resolvedMaterial != null && !resolvedMaterial.isBlank()) {
+                    jdbcTemplate.update(
+                            "UPDATE products SET material = ? WHERE id = ? AND (material IS NULL OR TRIM(material) = '')",
+                            resolvedMaterial,
+                            productId
+                    );
+                }
+
+                String resolvedCare = resolveSeedCareInstructions(resolvedMaterial);
+                jdbcTemplate.update(
+                        "UPDATE products SET care_instructions = ? WHERE id = ? AND (" +
+                        "  care_instructions IS NULL OR TRIM(care_instructions) = '' OR LENGTH(care_instructions) < 450" +
+                        ")",
+                        resolvedCare,
+                        productId
+                );
 
                 JsonNode colorsNode = pNode.path("colors");
                 if (colorsNode.isArray()) {
@@ -816,6 +897,7 @@ public class DataInitializer implements CommandLineRunner {
 
                 Category category = resolveSeedCategory(catKey, gender, slug, catMap, defaultCategory);
 
+                String seedMaterial = resolveSeedMaterial(slug, name, catKey);
                 Product product = Product.builder()
                         .category(category)
                         .name(name)
@@ -827,6 +909,8 @@ public class DataInitializer implements CommandLineRunner {
                         .isNew(isNew)
                         .isBestSeller(isBestSeller)
                         .isActive(true)
+                        .material(seedMaterial)
+                        .careInstructions(resolveSeedCareInstructions(seedMaterial))
                         .description(formatDescriptionToHtml(desc, name))
                         .build();
 
@@ -1068,5 +1152,56 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         return html.toString();
+    }
+
+    private String resolveSeedMaterial(String slug, String name, String catKey) {
+        String s = (slug == null ? "" : slug.toLowerCase(Locale.ROOT));
+        String n = (name == null ? "" : name.toLowerCase(Locale.ROOT));
+
+        if (s.contains("lua-det-van") || n.contains("lụa dệt vân")) return "Lụa dệt vân";
+        if (s.contains("to-lua") || n.contains("tơ lụa")) return "Tơ lụa cao cấp";
+        if (s.contains("lua") || n.contains("lụa")) return "Lụa";
+        if (s.contains("tweed") || n.contains("tweed")) return "Dạ Tweed";
+        if (s.contains("da-long-cuu") || n.contains("dạ lông cừu") || s.contains("wool")) return "Dạ lông cừu";
+        if (s.contains("ren-hai-lop") || n.contains("ren hai lớp") || s.contains("ren")) return "Ren 2 lớp";
+        if (s.contains("tuysi-2-lop") || s.contains("2-lop-tuysi") || n.contains("2 lớp tuysi")) return "Tuysi 2 lớp";
+        if (s.contains("tuytsi") || s.contains("tuysi") || n.contains("tuytsi") || n.contains("tuysi")) return "Tuytsi cao cấp";
+        if (s.contains("denim") || n.contains("denim")) return "Denim Cotton";
+        if (s.contains("len") || s.contains("knit") || n.contains("len")) return "Len dệt kim";
+        if (s.contains("cool-air")) return "Thun Cool Air thoáng khí";
+        if (s.contains("modal")) return "Sợi Modal tự nhiên";
+        if (s.contains("chan-bong") || n.contains("chần bông")) return "Polyester chần bông giữ nhiệt";
+        if (s.contains("flow-tex") || n.contains("flow tex")) return "Vải Flow-Tex co giãn nhẹ";
+        if (s.contains("khaki") || s.contains("kaki")) return "Kaki Cotton";
+        if (s.contains("cotton")) return "Cotton tự nhiên";
+        if ("ao-khoac-nam".equalsIgnoreCase(catKey)) return "Kaki gió cao cấp";
+        if ("ao-nam".equalsIgnoreCase(catKey)) return "Cotton pha sợi tự nhiên";
+        return "Tuytsi cao cấp";
+    }
+
+    private String resolveSeedCareInstructions(String material) {
+        String m = (material == null ? "" : material.toLowerCase(Locale.ROOT));
+        String specificNote;
+        if (m.contains("tweed") || m.contains("dạ lông cừu") || m.contains("chần bông")) {
+            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Khuyến khích áp dụng phương pháp <strong>giặt khô chuyên nghiệp</strong>, hạn chế giặt ướt hoặc vắt xoắn mạnh để bảo toàn cấu trúc bề mặt sợi và phom dáng thiết kế.</li>";
+        } else if (m.contains("lụa") || m.contains("ren") || m.contains("modal")) {
+            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Ưu tiên <strong>giặt tay nhẹ nhàng</strong> với nước lạnh và dung dịch giặt dịu nhẹ; ủi hơi nước ở nhiệt độ thấp dưới 110°C.</li>";
+        } else if (m.contains("len")) {
+            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Sau khi giặt nhẹ bằng tay, bắt buộc <strong>phơi ngang</strong> trên mặt phẳng thoáng gió để tránh bai giãn hoặc chảy xệ phom áo.</li>";
+        } else if (m.contains("denim")) {
+            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Lộn mặt trái, cài khuy trước khi giặt; hạn chế giặt máy thường xuyên và không giặt chung với trang phục sáng màu.</li>";
+        } else {
+            specificNote = "<li><strong>Lưu ý riêng cho chất liệu " + material + ":</strong> Có thể giặt tay hoặc giặt máy ở chế độ nhẹ (Gentle) dưới 30°C; ủi mặt trái ở mức nhiệt trung bình - thấp để giữ phẳng phom vải.</li>";
+        }
+
+        return "<p><strong>Chi tiết bảo quản sản phẩm:</strong></p>"
+                + "<ul>"
+                + specificNote
+                + "<li>Các sản phẩm thuộc dòng thiết kế cao cấp và áo khoác đặc thù (dạ, tweed, lông cừu, chần bông) chỉ nên giặt khô, tránh ngâm giặt ướt lâu làm ảnh hưởng bề mặt vải.</li>"
+                + "<li>Vải voan, lụa, chiffon, ren hai lớp nên giặt bằng tay với xà phòng pha loãng, tuyệt đối không sử dụng chất tẩy rửa mạnh.</li>"
+                + "<li>Vải dệt kim (len, thun dệt kim) sau khi giặt cần phơi ngang trên giàn phơi để giữ chuẩn phom vai.</li>"
+                + "<li>Phân loại rõ sản phẩm đậm màu và sáng màu trước khi giặt; giặt ngay các sản phẩm dễ phai màu, không ngâm sản phẩm quá lâu trong nước giặt.</li>"
+                + "<li>Phơi trang phục tại nơi thoáng mát, có gió tự nhiên, tránh ánh nắng gay gắt chiếu trực tiếp để giữ độ bền màu lâu dài.</li>"
+                + "</ul>";
     }
 }
