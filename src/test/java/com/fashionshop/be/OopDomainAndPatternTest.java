@@ -329,7 +329,7 @@ class OopDomainAndPatternTest {
     void userContactMessageAndOrderShouldStrictlyHideInternalStateMutators() {
         User user = User.builder()
                 .email("member@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Thành Viên LUXE")
                 .build();
         assertThrows(UnsupportedOperationException.class, () -> user.getAddresses().clear(),
@@ -462,13 +462,13 @@ class OopDomainAndPatternTest {
 
         assertThrows(BusinessException.class, () -> User.builder()
                 .email("underage@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Chưa đủ 13 tuổi")
                 .dateOfBirth(LocalDate.now().minusYears(5))
                 .build());
         User normalizedUser = User.builder()
                 .email("nam@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Nguyễn Văn Nam")
                 .gender(com.fashionshop.be.domain.enums.Gender.fromString("nam"))
                 .build();
@@ -556,8 +556,8 @@ class OopDomainAndPatternTest {
         guestOrder.applyVoucherCode("  LUXE10  ");
         assertEquals("LUXE10", guestOrder.getVoucherCode());
 
-        User memberA = User.builder().email("a@luxe.vn").passwordHash("h").fullName("Member A").build();
-        User memberB = User.builder().email("b@luxe.vn").passwordHash("h").fullName("Member B").build();
+        User memberA = User.builder().email("a@luxe.vn").password("h").fullName("Member A").build();
+        User memberB = User.builder().email("b@luxe.vn").password("h").fullName("Member B").build();
         guestOrder.attachCustomerIfAbsent(memberA);
         guestOrder.attachCustomerIfAbsent(memberB);
         assertSame(memberA, guestOrder.getUser(), "attachCustomerIfAbsent must not overwrite an existing order owner");
@@ -743,11 +743,11 @@ class OopDomainAndPatternTest {
         assertThrows(BusinessException.class, () -> vS.updateSellingPrice(new BigDecimal("-500")));
         vS.updateSellingPrice(new BigDecimal("1000000"));
 
-        User cartOwner = User.builder().email("cart@luxe.vn").passwordHash("hash").fullName("Khách LUXE").build();
+        User cartOwner = User.builder().email("cart@luxe.vn").password("hash").fullName("Khách LUXE").build();
         assertTrue(cartOwner.fillPhoneIfAbsent("0911222333"));
         assertFalse(cartOwner.fillPhoneIfAbsent("0999888777"));
         assertEquals("0911222333", cartOwner.getPhone());
-        assertThrows(BusinessException.class, () -> cartOwner.changePasswordHash("   "));
+        assertThrows(BusinessException.class, () -> cartOwner.changePassword("   "));
 
         Cart cart = Cart.builder().user(cartOwner).build();
         cart.addItem(CartItem.builder().variant(vS).quantity(2).build()); // 2 * 900,000 = 1,800,000
@@ -875,7 +875,7 @@ class OopDomainAndPatternTest {
         String composedAddr = UserAddress.composeFullAddress("68 Nguyễn Huệ", "Phường Bến Nghé", "Quận 1", "TP.HCM", null);
         assertEquals("68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP.HCM", composedAddr);
 
-        User customer = User.builder().email("addr@luxe.vn").passwordHash("h").fullName("Minh Anh").build();
+        User customer = User.builder().email("addr@luxe.vn").password("h").fullName("Minh Anh").build();
         ReflectionTestUtils.setField(customer, "id", 10L);
         UserAddress addr1 = UserAddress.builder()
                 .recipientName("Minh Anh")
@@ -910,7 +910,7 @@ class OopDomainAndPatternTest {
         assertTrue(generatedOrderCode.startsWith("ORD-261128-"));
         assertTrue(generatedOrderCode.matches("ORD-\\d{6}-[A-Z0-9]{8}"));
 
-        User stranger = User.builder().email("other@luxe.vn").passwordHash("h").fullName("Người Lạ").build();
+        User stranger = User.builder().email("other@luxe.vn").password("h").fullName("Người Lạ").build();
         ReflectionTestUtils.setField(stranger, "id", 99L);
 
         Order pendingOrder = Order.builder()
@@ -1015,7 +1015,7 @@ class OopDomainAndPatternTest {
         pc.addVariant(variant);
         dress.addProductColor(pc);
 
-        User buyer = User.builder().email("buyer@luxe.vn").passwordHash("h").fullName("Buyer").build();
+        User buyer = User.builder().email("buyer@luxe.vn").password("h").fullName("Buyer").build();
         Cart cart = Cart.builder().user(buyer).build();
         cart.addOrIncreaseVariant(variant, 2);
         cart.addOrIncreaseVariant(variant, 10); // capped at stock = 5
@@ -1073,9 +1073,9 @@ class OopDomainAndPatternTest {
 
     @Test
     void orderPaymentGuardsStockRestoreOnCancelAndDiscountTypeTermsMustHold() {
-        User owner = User.builder().email("owner@luxe.vn").passwordHash("h").fullName("Owner").build();
+        User owner = User.builder().email("owner@luxe.vn").password("h").fullName("Owner").build();
         ReflectionTestUtils.setField(owner, "id", 10L);
-        User stranger = User.builder().email("stranger@luxe.vn").passwordHash("h").fullName("Stranger").build();
+        User stranger = User.builder().email("stranger@luxe.vn").password("h").fullName("Stranger").build();
         ReflectionTestUtils.setField(stranger, "id", 20L);
 
         Order userOrder = Order.builder()
@@ -1545,7 +1545,7 @@ class OopDomainAndPatternTest {
 
         User activeUser = User.builder()
                 .email("tell@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Minh Châu")
                 .build();
         activeUser.ensureActiveAccount();
@@ -1652,7 +1652,7 @@ class OopDomainAndPatternTest {
 
         User typedUser = User.builder()
                 .email("gender-enum@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Trần Bảo Nam")
                 .gender(com.fashionshop.be.domain.enums.Gender.MALE)
                 .build();
@@ -1767,7 +1767,7 @@ class OopDomainAndPatternTest {
         rubyColor.addVariant(variantS);
         dress.addProductColor(rubyColor);
 
-        User owner = User.builder().email("mapper@luxe.vn").passwordHash("h").fullName("Cart Owner").build();
+        User owner = User.builder().email("mapper@luxe.vn").password("h").fullName("Cart Owner").build();
         Cart cart = Cart.builder().user(owner).build();
         cart.addOrIncreaseVariant(variantS, 2);
 

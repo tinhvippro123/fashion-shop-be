@@ -31,7 +31,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
-                user.getPasswordHash(),
+                user.getPassword(),
                 user.getStatus() != UserStatus.BANNED,
                 true,
                 true,

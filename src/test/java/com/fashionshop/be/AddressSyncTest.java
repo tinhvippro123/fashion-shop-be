@@ -59,7 +59,7 @@ public class AddressSyncTest {
     void testAutoPopulateAddressFromOrdersWhenAddressBookEmpty() {
         User user = userRepository.save(User.builder()
                 .email("test_order_sync@luxe.vn")
-                .passwordHash("hash")
+                .password("hash")
                 .fullName("Phạm Sơn Tây")
                 .phone("0912345678")
                 .role(Role.CUSTOMER)
@@ -112,7 +112,7 @@ public class AddressSyncTest {
     void testAddressCrudThroughUserAggregateMaintainsSingleDefaultInvariant() {
         User user = userRepository.save(User.builder()
                 .email("aggregate_addr_test@luxe.vn")
-                .passwordHash("hash")
+                .password("hash")
                 .fullName("Lê Thanh Tùng")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)

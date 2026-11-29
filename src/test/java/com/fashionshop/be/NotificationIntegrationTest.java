@@ -61,7 +61,7 @@ public class NotificationIntegrationTest {
         String email = "notif_user_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
         User user = userRepository.save(User.builder()
                 .email(email)
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("Test Customer")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -109,7 +109,7 @@ public class NotificationIntegrationTest {
         String email = "vnpay_observer_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com";
         User user = userRepository.save(User.builder()
                 .email(email)
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("VNPay Customer")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -152,14 +152,14 @@ public class NotificationIntegrationTest {
     void markSingleNotificationAsReadShouldDelegateToDomainEntityAndEnforceOwnership() {
         User owner = userRepository.save(User.builder()
                 .email("notif_single_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("Owner User")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
                 .build());
         User stranger = userRepository.save(User.builder()
                 .email("notif_stranger_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("Stranger User")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -200,7 +200,7 @@ public class NotificationIntegrationTest {
     void vnPaySignedCallbackShouldRejectMismatchedAmountAndConfirmExactAmount() {
         User user = userRepository.save(User.builder()
                 .email("vnpay_amt_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("VNPay Callback Buyer")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -257,7 +257,7 @@ public class NotificationIntegrationTest {
     void rolledBackOrderAndObserverFailureMustRespectAfterCommitAndRequiresNewIsolation() {
         User user = userRepository.save(User.builder()
                 .email("notif_iso_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
-                .passwordHash("password123")
+                .password("password123")
                 .fullName("Isolation User")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
@@ -292,7 +292,7 @@ public class NotificationIntegrationTest {
         // REQUIRES_NEW + AFTER_COMMIT must never mark the committed Order transaction as rollback-only
         User transientUser = User.builder()
                 .email("unsaved_" + UUID.randomUUID().toString().substring(0, 8) + "@test.com")
-                .passwordHash("h")
+                .password("h")
                 .fullName("Transient")
                 .build();
         Order brokenEventPayload = Order.builder()

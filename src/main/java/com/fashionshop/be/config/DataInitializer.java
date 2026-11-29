@@ -96,7 +96,7 @@ public class DataInitializer implements CommandLineRunner {
         // 1. Seed Users & Addresses
         User admin = userRepository.save(User.builder()
                 .email("admin@luxe.vn")
-                .passwordHash(passwordEncoder.encode("admin123"))
+                .password(passwordEncoder.encode("admin123"))
                 .fullName("Quản Trị Viên LUXE")
                 .phone("0909888999")
                 .gender(Gender.MALE)
@@ -107,7 +107,7 @@ public class DataInitializer implements CommandLineRunner {
 
         User customer1 = userRepository.save(User.builder()
                 .email("khachhang@gmail.com")
-                .passwordHash(passwordEncoder.encode("123456"))
+                .password(passwordEncoder.encode("123456"))
                 .fullName("Nguyễn Minh Anh")
                 .phone("0901234567")
                 .gender(Gender.FEMALE)
@@ -118,7 +118,7 @@ public class DataInitializer implements CommandLineRunner {
 
         User customer2 = userRepository.save(User.builder()
                 .email("tranthibao@gmail.com")
-                .passwordHash(passwordEncoder.encode("123456"))
+                .password(passwordEncoder.encode("123456"))
                 .fullName("Trần Thị Bảo Ngọc")
                 .phone("0912345678")
                 .gender(Gender.FEMALE)
@@ -129,7 +129,7 @@ public class DataInitializer implements CommandLineRunner {
 
         User customer3 = userRepository.save(User.builder()
                 .email("lehoangnam@gmail.com")
-                .passwordHash(passwordEncoder.encode("123456"))
+                .password(passwordEncoder.encode("123456"))
                 .fullName("Lê Hoàng Nam")
                 .phone("0987654321")
                 .gender(Gender.MALE)

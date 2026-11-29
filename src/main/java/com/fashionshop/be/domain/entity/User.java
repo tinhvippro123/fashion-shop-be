@@ -35,8 +35,8 @@ public class User extends BaseEntity {
     @Column(nullable = false, unique = true, length = 180)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
-    private String passwordHash;
+    @Column(name = "password", nullable = false)
+    private String password;
 
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
@@ -70,7 +70,7 @@ public class User extends BaseEntity {
     @Builder
     private User(
             String email,
-            String passwordHash,
+            String password,
             String fullName,
             String phone,
             Gender gender,
@@ -81,7 +81,7 @@ public class User extends BaseEntity {
     ) {
         validateBirthDate(dateOfBirth);
         this.email = email;
-        this.passwordHash = passwordHash;
+        this.password = password;
         this.fullName = fullName;
         this.phone = phone;
         this.gender = gender != null ? gender : Gender.FEMALE;
@@ -129,11 +129,11 @@ public class User extends BaseEntity {
         }
     }
 
-    public void changePasswordHash(String newPasswordHash) {
-        if (newPasswordHash == null || newPasswordHash.isBlank()) {
+    public void changePassword(String newPassword) {
+        if (newPassword == null || newPassword.isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        this.passwordHash = newPasswordHash;
+        this.password = newPassword;
     }
 
     public boolean fillPhoneIfAbsent(String candidatePhone) {

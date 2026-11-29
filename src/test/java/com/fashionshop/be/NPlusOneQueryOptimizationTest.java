@@ -100,7 +100,7 @@ class NPlusOneQueryOptimizationTest {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User goldBuyer = userRepository.save(User.builder()
                 .email("gold-" + suffix + "@luxe.vn")
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Khách Vàng Batch")
                 .phone("0901112222")
                 .role(Role.CUSTOMER)
@@ -135,7 +135,7 @@ class NPlusOneQueryOptimizationTest {
         for (int i = 1; i <= 8; i++) {
             userRepository.save(User.builder()
                     .email("member-" + i + "-" + suffix + "@luxe.vn")
-                    .passwordHash("hashed")
+                    .password("hashed")
                     .fullName("Khách Thứ " + i)
                     .role(Role.CUSTOMER)
                     .build());
@@ -167,7 +167,7 @@ class NPlusOneQueryOptimizationTest {
         String email = "wishlist-" + suffix + "@luxe.vn";
         userRepository.save(User.builder()
                 .email(email)
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Khách Yêu Thích")
                 .role(Role.CUSTOMER)
                 .build());
@@ -209,7 +209,7 @@ class NPlusOneQueryOptimizationTest {
         String email = "cart-sync-" + suffix + "@luxe.vn";
         User buyer = userRepository.save(User.builder()
                 .email(email)
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Khách Đồng Bộ Giỏ")
                 .role(Role.CUSTOMER)
                 .build());
@@ -321,7 +321,7 @@ class NPlusOneQueryOptimizationTest {
         for (int i = 0; i < products.size(); i++) {
             User reviewer = userRepository.save(User.builder()
                     .email("rev-" + i + "-" + suffix + "@luxe.vn")
-                    .passwordHash("hashed")
+                    .password("hashed")
                     .fullName("Người Đánh Giá " + i)
                     .role(Role.CUSTOMER)
                     .build());
@@ -376,7 +376,7 @@ class NPlusOneQueryOptimizationTest {
         String buyerEmail = "nplus1-buyer-" + suffix + "@luxe.vn";
         User buyer = userRepository.save(User.builder()
                 .email(buyerEmail)
-                .passwordHash("hashed")
+                .password("hashed")
                 .fullName("Khách Kiểm Thử N+1")
                 .phone("0901234567")
                 .role(Role.CUSTOMER)

@@ -90,7 +90,7 @@ public class AuthService {
                                 .phone(request.getPhone() == null ? "" : request.getPhone().trim())
                                 .gender(Gender.fromString(request.getGender()))
                                 .dateOfBirth(request.getDateOfBirth())
-                                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                                .password(passwordEncoder.encode(request.getPassword()))
                                 .role(Role.CUSTOMER)
                                 .status(UserStatus.ACTIVE)
                                 .build();
@@ -164,7 +164,7 @@ public class AuthService {
 
                 otpService.verifyAndConsumeOtp(OtpPurpose.FORGOT_PASSWORD, email, request.getOtpCode());
 
-                user.changePasswordHash(passwordEncoder.encode(request.getNewPassword()));
+                user.changePassword(passwordEncoder.encode(request.getNewPassword()));
                 userRepository.save(user);
                 log.info("[LUXE AUTH] Đã cập nhật mật khẩu mới thành công cho email: {}", email);
         }
@@ -190,7 +190,7 @@ public class AuthService {
                                         .avatarUrl(profile.avatarUrl())
                                         .gender(Gender.FEMALE)
                                         .phone("")
-                                        .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
+                                        .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                                         .role(Role.CUSTOMER)
                                         .status(UserStatus.ACTIVE)
                                         .build();

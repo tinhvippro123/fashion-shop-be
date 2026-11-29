@@ -60,13 +60,13 @@ public class AccountService {
     @Transactional
     public void changePassword(AuthDtos.ChangePasswordRequest request) {
         User user = securityUtils.getCurrentUserRequired();
-        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
         }
-        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
             throw new BusinessException(ErrorCode.NEW_PASSWORD_SAME_AS_OLD);
         }
-        user.changePasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.changePassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
     }
 
