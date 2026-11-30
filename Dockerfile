@@ -22,5 +22,5 @@ COPY --from=build /app/app.jar app.jar
 
 EXPOSE 8081
 
-# Memory tuned for 512MB free containers (Render/Koyeb) and dynamic PORT binding
-ENTRYPOINT ["sh", "-c", "java -Xmx360m -Xms128m -XX:+UseSerialGC -Dserver.port=${PORT:-8081} -jar app.jar"]
+# Memory tuned for 512MB free containers (Northflank/Render/Koyeb) and dynamic PORT binding
+ENTRYPOINT ["sh", "-c", "java -Xmx256m -Xms96m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+UseSerialGC -Dserver.port=${PORT:-8081} -jar app.jar"]

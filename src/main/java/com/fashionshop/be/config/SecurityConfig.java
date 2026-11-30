@@ -36,6 +36,9 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000}")
     private String allowedOrigins;
 
+    @Value("${app.cors.extra-origin-patterns:}")
+    private String extraOriginPatterns;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -65,7 +68,15 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(Arrays.stream(allowedOrigins.split(",")).map(String::trim).toList());
+        String combined = extraOriginPatterns == null || extraOriginPatterns.isBlank()
+                ? allowedOrigins
+                : allowedOrigins + "," + extraOriginPatterns;
+        List<String> patterns = Arrays.stream(combined.split(","))
+                .map(s -> s.trim().replaceAll("/+$", ""))
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+        configuration.setAllowedOriginPatterns(patterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Content-Disposition"));

@@ -46,6 +46,7 @@ import com.fashionshop.be.repository.WishlistRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -85,11 +87,21 @@ public class DataInitializer implements CommandLineRunner {
     private final ContactMessageRepository contactMessageRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final Environment environment;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private boolean isCloudProfile() {
+        return Arrays.asList(environment.getActiveProfiles()).contains("postgres");
+    }
 
     @Override
     @Transactional
     public void run(String... args) {
+        if (isCloudProfile()) {
+            runCloudSeedAndMigration();
+            return;
+        }
+
         if (userRepository.count() > 0) {
             sanitizeLegacyDataIfNeeded();
             seedBannersIfEmpty();
@@ -999,9 +1011,17 @@ public class DataInitializer implements CommandLineRunner {
             Map<String, Category> catMap,
             List<Size> defaultSizes
     ) {
-        try (InputStream is = getClass().getResourceAsStream("/seed/luxe-products.json")) {
+        return seedProductsFromJsonResource("/seed/luxe-products.json", catMap, defaultSizes);
+    }
+
+    private List<Product> seedProductsFromJsonResource(
+            String resourcePath,
+            Map<String, Category> catMap,
+            List<Size> defaultSizes
+    ) {
+        try (InputStream is = getClass().getResourceAsStream(resourcePath)) {
             if (is == null) {
-                log.info("luxe-products.json not found on classpath, skipping seed.");
+                log.info("{} not found on classpath, skipping seed.", resourcePath);
                 return List.of();
             }
             JsonNode root = objectMapper.readTree(is);
@@ -1337,5 +1357,474 @@ public class DataInitializer implements CommandLineRunner {
                 + "<p>* Nên phơi sản phẩm tại chỗ thoáng mát, tránh ánh nắng trực tiếp sẽ dễ bị phai bạc màu, nên làm khô quần áo bằng cách phơi ở những điểm gió sẽ giữ màu vải tốt hơn.</p>\r\n\r\n"
                 + "<p>* Những chất vải 100% cotton, không nên phơi sản phẩm bằng mắc áo mà nên vắt ngang sản phẩm lên dây phơi để tránh tình trạng rạn vải.</p>\r\n\r\n"
                 + "<p>* Khi ủi sản phẩm bằng bàn là và sử dụng chế độ hơi nước sẽ làm cho sản phẩm dễ ủi phẳng, mát và không bị cháy, giữ màu sản phẩm được đẹp và bền lâu hơn. Nhiệt độ của bàn là tùy theo từng loại vải.</p>";
+    }
+
+    // ==================== CLOUD (POSTGRES PROFILE) COPYRIGHT-FREE SEEDING ====================
+
+    private void runCloudSeedAndMigration() {
+        purgeLegacyCloudDataIfPresent();
+
+        User admin = ensureCloudUser("admin@luxe.vn", "admin123", "Quản Trị Viên LUXE", "0909888999",
+                Gender.MALE, LocalDate.of(1995, 5, 20), Role.ADMIN);
+        User customer1 = ensureCloudUser("khachhang@gmail.com", "123456", "Nguyễn Minh Anh", "0901234567",
+                Gender.FEMALE, LocalDate.of(2000, 8, 15), Role.CUSTOMER);
+        User customer2 = ensureCloudUser("tranthibao@gmail.com", "123456", "Trần Thị Bảo Ngọc", "0912345678",
+                Gender.FEMALE, LocalDate.of(1998, 11, 2), Role.CUSTOMER);
+        User customer3 = ensureCloudUser("lehoangnam@gmail.com", "123456", "Lê Hoàng Nam", "0987654321",
+                Gender.MALE, LocalDate.of(1997, 3, 10), Role.CUSTOMER);
+
+        if (customer1.getAddresses().isEmpty()) {
+            customer1.addAddress(UserAddress.builder()
+                    .user(customer1)
+                    .recipientName("Nguyễn Minh Anh")
+                    .phone("0901234567")
+                    .province("TP. Hồ Chí Minh")
+                    .district("Quận 1")
+                    .ward("Phường Bến Nghé")
+                    .streetAddress("68 Nguyễn Huệ")
+                    .fullAddress("68 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh")
+                    .isDefault(true)
+                    .build());
+            userRepository.save(customer1);
+        }
+
+        if (customer2.getAddresses().isEmpty()) {
+            customer2.addAddress(UserAddress.builder()
+                    .user(customer2)
+                    .recipientName("Trần Thị Bảo Ngọc")
+                    .phone("0912345678")
+                    .province("Thành phố Hà Nội")
+                    .district("Quận Hoàn Kiếm")
+                    .ward("Phường Tràng Tiền")
+                    .streetAddress("25 Tràng Tiền")
+                    .fullAddress("25 Tràng Tiền, Phường Tràng Tiền, Quận Hoàn Kiếm, Thành phố Hà Nội")
+                    .isDefault(true)
+                    .build());
+            userRepository.save(customer2);
+        }
+
+        Map<String, Category> catMap = ensureCloudCategoryHierarchy();
+
+        ensureCloudColor("Đen", "#111111");
+        ensureCloudColor("Trắng", "#FFFFFF");
+        ensureCloudColor("Kem Be", "#E8DCC8");
+        ensureCloudColor("Xanh Navy", "#1B365D");
+        ensureCloudColor("Đỏ Ruby", "#A61C1C");
+        ensureCloudColor("Xám Nhạt", "#D1D5DB");
+
+        Size sS = ensureCloudSize("S", 1);
+        Size sM = ensureCloudSize("M", 2);
+        Size sL = ensureCloudSize("L", 3);
+        Size sXL = ensureCloudSize("XL", 4);
+        List<Size> standardSizes = List.of(sS, sM, sL, sXL);
+
+        List<Product> cloudProducts;
+        if (productRepository.count() < 20) {
+            cloudProducts = seedProductsFromJsonResource("/seed/cloud-products.json", catMap, standardSizes);
+        } else {
+            cloudProducts = productRepository.findAll();
+        }
+
+        seedCloudVouchersIfEmpty();
+        seedStockImportsForAllProductsIfNeeded();
+
+        if (!cloudProducts.isEmpty() && orderRepository.count() == 0) {
+            Product p1 = cloudProducts.get(0);
+            Product p2 = cloudProducts.size() > 1 ? cloudProducts.get(1) : p1;
+            Product p3 = cloudProducts.size() > 4 ? cloudProducts.get(4) : p1;
+            Product pMenShirt = cloudProducts.stream()
+                    .filter(p -> p.getCategory() != null && "ao-so-mi-nam".equals(p.getCategory().getSlug()))
+                    .findFirst()
+                    .orElse(p1);
+            Product pMenCoat = cloudProducts.stream()
+                    .filter(p -> p.getCategory() != null && "ao-khoac-nam".equals(p.getCategory().getSlug()))
+                    .findFirst()
+                    .orElse(pMenShirt);
+
+            seedHistoricalOrder("ORD-260715-9001", customer1, p1, 2, OrderStatus.COMPLETED, PaymentMethod.BANK_TRANSFER,
+                    PaymentStatus.PAID, "LUXE10", new BigDecimal("150000"), LocalDateTime.now().minusMonths(3));
+            seedHistoricalOrder("ORD-260818-9002", customer2, pMenShirt, 2, OrderStatus.COMPLETED, PaymentMethod.COD,
+                    PaymentStatus.PAID, "WELCOME50", new BigDecimal("50000"), LocalDateTime.now().minusMonths(2));
+            seedHistoricalOrder("ORD-260920-9003", customer3, pMenCoat, 1, OrderStatus.COMPLETED, PaymentMethod.BANK_TRANSFER,
+                    PaymentStatus.PAID, null, BigDecimal.ZERO, LocalDateTime.now().minusMonths(1));
+            seedHistoricalOrder("ORD-261025-9004", customer1, p2, 1, OrderStatus.SHIPPING, PaymentMethod.COD,
+                    PaymentStatus.UNPAID, null, BigDecimal.ZERO, LocalDateTime.now().minusDays(3));
+            seedHistoricalOrder("ORD-261028-9005", customer2, p3, 2, OrderStatus.PENDING, PaymentMethod.COD,
+                    PaymentStatus.UNPAID, "WELCOME50", new BigDecimal("50000"), LocalDateTime.now().minusHours(5));
+
+            if (reviewRepository.count() == 0) {
+                reviewRepository.save(Review.builder()
+                        .user(customer1).product(p1).rating(5)
+                        .comment("Chất lụa chiffon mềm mịn và rất tôn dáng, mặc dự tiệc ai cũng khen sang! Sẽ tiếp tục ủng hộ LUXE.")
+                        .adminReply("Cảm ơn chị Minh Anh đã tin chọn thiết kế của LUXE ạ!")
+                        .isVisible(true).build());
+                reviewRepository.save(Review.builder()
+                        .user(customer2).product(p3).rating(5)
+                        .comment("Áo sơ mi thêu hoa tỉ mỉ, vải mát và đứng phom, đóng gói hộp giấy rất chỉn chu.")
+                        .isVisible(true).build());
+                reviewRepository.save(Review.builder()
+                        .user(customer3).product(pMenShirt).rating(5)
+                        .comment("Sơ mi Oxford mặc thoáng, cổ đứng đẹp cả ngày đi làm, rất đáng tiền.")
+                        .isVisible(true).build());
+                reviewRepository.save(Review.builder()
+                        .user(customer3).product(pMenCoat).rating(4)
+                        .comment("Áo blazer cắt may vừa vặn phần vai, chất vải dày dặn lịch sự.")
+                        .adminReply("LUXE cảm ơn anh Hoàng Nam đã phản hồi tích cực ạ!")
+                        .isVisible(true).build());
+            }
+
+            if (wishlistRepository.count() == 0) {
+                wishlistRepository.save(Wishlist.builder().user(customer1).product(p1).build());
+                wishlistRepository.save(Wishlist.builder().user(customer1).product(p3).build());
+            }
+        }
+
+        seedCloudBannersIfEmpty();
+        seedCloudContactsIfEmpty();
+        syncAddressesFromOrders();
+        log.info("Cloud postgres seed & verification completed for {} products (admin={}).",
+                productRepository.count(), admin.getEmail());
+    }
+
+    private void purgeLegacyCloudDataIfPresent() {
+        try {
+            Integer legacyProducts = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM products WHERE sku_prefix LIKE 'LX-%'", Integer.class);
+            Integer legacyBanners = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM banners WHERE image_url LIKE '%/uploads/%'", Integer.class);
+
+            if (legacyProducts != null && legacyProducts > 0) {
+                log.info("Detected {} legacy LX-* products on cloud DB. Replacing with copyright-free CL-* catalog...", legacyProducts);
+                jdbcTemplate.update("DELETE FROM order_items");
+                jdbcTemplate.update("DELETE FROM orders");
+                jdbcTemplate.update("DELETE FROM stock_import_items");
+                jdbcTemplate.update("DELETE FROM stock_imports");
+                jdbcTemplate.update("DELETE FROM cart_items");
+                jdbcTemplate.update("DELETE FROM wishlists");
+                jdbcTemplate.update("DELETE FROM reviews");
+                jdbcTemplate.update("DELETE FROM product_images");
+                jdbcTemplate.update("DELETE FROM product_variants");
+                jdbcTemplate.update("DELETE FROM product_colors");
+                jdbcTemplate.update("DELETE FROM products");
+                jdbcTemplate.update("DELETE FROM banners");
+                jdbcTemplate.update("DELETE FROM contact_messages");
+            } else if (legacyBanners != null && legacyBanners > 0) {
+                jdbcTemplate.update("DELETE FROM banners WHERE image_url LIKE '%/uploads/%'");
+            }
+        } catch (Exception e) {
+            log.warn("Notice in purgeLegacyCloudDataIfPresent: {}", e.getMessage());
+        }
+    }
+
+    private User ensureCloudUser(
+            String email, String rawPassword, String fullName, String phone,
+            Gender gender, LocalDate dob, Role role
+    ) {
+        return userRepository.findByEmailIgnoreCase(email).orElseGet(() ->
+                userRepository.save(User.builder()
+                        .email(email)
+                        .password(passwordEncoder.encode(rawPassword))
+                        .fullName(fullName)
+                        .phone(phone)
+                        .gender(gender)
+                        .dateOfBirth(dob)
+                        .role(role)
+                        .status(UserStatus.ACTIVE)
+                        .build()));
+    }
+
+    private Category ensureCloudCategory(Category parent, String name, String slug, String description) {
+        return categoryRepository.findBySlug(slug).orElseGet(() ->
+                categoryRepository.save(Category.builder()
+                        .parent(parent)
+                        .name(name)
+                        .slug(slug)
+                        .description(description)
+                        .isActive(true)
+                        .build()));
+    }
+
+    private Map<String, Category> ensureCloudCategoryHierarchy() {
+        Category catNu = ensureCloudCategory(null, "Thời trang Nữ", "nu",
+                "Bộ sưu tập thời trang công sở & dạo phố cao cấp dành cho phái đẹp");
+        Category catNam = ensureCloudCategory(null, "Thời trang Nam", "nam",
+                "Trang phục lịch lãm, hiện đại dành cho quý ông");
+
+        Category catAoNu = ensureCloudCategory(catNu, "Áo Nữ", "ao-nu", "Áo sơ mi, áo khoác phái đẹp");
+        Category catDamNu = ensureCloudCategory(catNu, "Đầm", "dam-nu", "Đầm chữ A, đầm công sở thanh lịch");
+        Category catQuanNu = ensureCloudCategory(catNu, "Quần Nữ", "quan-nu", "Quần âu thanh lịch");
+        Category catChanVayNu = ensureCloudCategory(catNu, "Chân Váy", "chan-vay-nu", "Chân váy chữ A, chân váy xòe");
+
+        Category catSoMiNu = ensureCloudCategory(catAoNu, "Áo sơ mi", "ao-so-mi-nu", "Áo sơ mi lụa, sơ mi công sở");
+        Category catKhoacNu = ensureCloudCategory(catAoNu, "Áo khoác", "ao-khoac-nu", "Áo khoác dạ, blazer và bomber");
+        Category catDamXoeNu = ensureCloudCategory(catDamNu, "Đầm chữ A", "dam-xoe-nu", "Đầm chữ A xếp ly, dáng xòe bay bổng");
+        Category catDamCongSoNu = ensureCloudCategory(catDamNu, "Đầm công sở", "dam-cong-so-nu", "Đầm công sở thanh lịch, sang trọng");
+        Category catQuanAuNu = ensureCloudCategory(catQuanNu, "Quần âu", "quan-au-nu", "Quần âu cạp cao, quần suông tôn dáng");
+        Category catChanVayANu = ensureCloudCategory(catChanVayNu, "Chân váy chữ A", "chan-vay-a-nu", "Chân váy chữ A trẻ trung");
+        Category catChanVayXoeNu = ensureCloudCategory(catChanVayNu, "Chân váy xòe", "chan-vay-xoe-nu", "Chân váy xếp ly dáng dài bồng bềnh");
+
+        Category catAoNam = ensureCloudCategory(catNam, "Áo Nam", "ao-nam", "Áo sơ mi, áo polo và áo khoác nam");
+        Category catQuanNam = ensureCloudCategory(catNam, "Quần Nam", "quan-nam", "Quần dài và quần short chuẩn phom");
+
+        Category catPoloNam = ensureCloudCategory(catAoNam, "Áo polo", "ao-polo-nam", "Áo polo pique cotton, áo dệt kim");
+        Category catSoMiNam = ensureCloudCategory(catAoNam, "Áo sơ mi", "ao-so-mi-nam", "Áo sơ mi Oxford, sợi tre và flannel");
+        Category catKhoacNam = ensureCloudCategory(catAoNam, "Áo khoác", "ao-khoac-nam", "Áo vest blazer, overcoat và jacket");
+        Category catQuanDaiNam = ensureCloudCategory(catQuanNam, "Quần dài", "quan-dai-nam", "Quần âu slim fit và quần chinos");
+        Category catQuanShortNam = ensureCloudCategory(catQuanNam, "Quần short", "quan-short-nam", "Quần short cotton và denim năng động");
+
+        return Map.ofEntries(
+                Map.entry("ao-so-mi-nu", catSoMiNu),
+                Map.entry("ao-khoac-nu", catKhoacNu),
+                Map.entry("dam-xoe-nu", catDamXoeNu),
+                Map.entry("dam-cong-so-nu", catDamCongSoNu),
+                Map.entry("quan-au-nu", catQuanAuNu),
+                Map.entry("chan-vay-a-nu", catChanVayANu),
+                Map.entry("chan-vay-xoe-nu", catChanVayXoeNu),
+                Map.entry("ao-so-mi-nam", catSoMiNam),
+                Map.entry("ao-polo-nam", catPoloNam),
+                Map.entry("ao-khoac-nam", catKhoacNam),
+                Map.entry("quan-dai-nam", catQuanDaiNam),
+                Map.entry("quan-short-nam", catQuanShortNam)
+        );
+    }
+
+    private Color ensureCloudColor(String name, String hex) {
+        return colorRepository.findByNameIgnoreCase(name).orElseGet(() ->
+                colorRepository.save(Color.builder().name(name).hexCode(hex).build()));
+    }
+
+    private Size ensureCloudSize(String name, int sortOrder) {
+        return sizeRepository.findByNameIgnoreCase(name).orElseGet(() ->
+                sizeRepository.save(Size.builder().name(name).sortOrder(sortOrder).build()));
+    }
+
+    private void seedCloudVouchersIfEmpty() {
+        if (voucherRepository.count() > 0) {
+            return;
+        }
+        voucherRepository.save(Voucher.builder()
+                .code("WELCOME50")
+                .name("Chào bạn mới giảm 50.000đ")
+                .discountType(DiscountType.FIXED_AMOUNT)
+                .discountValue(new BigDecimal("50000"))
+                .minOrderValue(new BigDecimal("300000"))
+                .startDate(LocalDateTime.now().minusMonths(1))
+                .endDate(LocalDateTime.now().plusMonths(3))
+                .usageLimit(200)
+                .usedCount(14)
+                .status(VoucherStatus.ACTIVE)
+                .build());
+
+        voucherRepository.save(Voucher.builder()
+                .code("LUXE10")
+                .name("Ưu đãi 10% tối đa 150.000đ")
+                .discountType(DiscountType.PERCENTAGE)
+                .discountValue(new BigDecimal("10"))
+                .minOrderValue(new BigDecimal("600000"))
+                .maxDiscountAmount(new BigDecimal("150000"))
+                .startDate(LocalDateTime.now().minusDays(15))
+                .endDate(LocalDateTime.now().plusMonths(2))
+                .usageLimit(100)
+                .usedCount(28)
+                .status(VoucherStatus.ACTIVE)
+                .build());
+
+        voucherRepository.save(Voucher.builder()
+                .code("VIP200")
+                .name("Đặc quyền đơn từ 2 triệu giảm 200.000đ")
+                .discountType(DiscountType.FIXED_AMOUNT)
+                .discountValue(new BigDecimal("200000"))
+                .minOrderValue(new BigDecimal("2000000"))
+                .startDate(LocalDateTime.now().minusDays(10))
+                .endDate(LocalDateTime.now().plusMonths(2))
+                .usageLimit(50)
+                .usedCount(7)
+                .status(VoucherStatus.ACTIVE)
+                .build());
+
+        voucherRepository.save(Voucher.builder()
+                .code("BLACKFRIDAY20")
+                .name("Siêu hội cuối năm giảm 20%")
+                .discountType(DiscountType.PERCENTAGE)
+                .discountValue(new BigDecimal("20"))
+                .minOrderValue(new BigDecimal("1000000"))
+                .maxDiscountAmount(new BigDecimal("300000"))
+                .startDate(LocalDateTime.now().plusDays(10))
+                .endDate(LocalDateTime.now().plusMonths(2))
+                .usageLimit(150)
+                .usedCount(0)
+                .status(VoucherStatus.SCHEDULED)
+                .build());
+    }
+
+    private void seedCloudBannersIfEmpty() {
+        if (bannerRepository.count() > 0) {
+            return;
+        }
+
+        bannerRepository.save(Banner.builder()
+                .title("BỘ SƯU TẬP THỜI TRANG NỮ")
+                .subtitle("Thanh lịch, tối giản và cuốn hút trong từng đường nét")
+                .imageUrl("/client/img/banner-1.jpg")
+                .targetUrl("/danh-muc/nu")
+                .position(BannerPosition.HERO)
+                .sortOrder(1)
+                .isActive(true)
+                .build());
+
+        bannerRepository.save(Banner.builder()
+                .title("XU HƯỚNG THỜI TRANG NAM")
+                .subtitle("Phong cách tailoring lịch lãm, bản lĩnh phái mạnh")
+                .imageUrl("/client/img/banner-2.jpg")
+                .targetUrl("/danh-muc/nam")
+                .position(BannerPosition.HERO)
+                .sortOrder(2)
+                .isActive(true)
+                .build());
+
+        bannerRepository.save(Banner.builder()
+                .title("ĐẦM")
+                .subtitle("BST Đầm xòe & đầm công sở thanh lịch")
+                .imageUrl("https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=900&h=1200&q=85")
+                .targetUrl("/danh-muc/dam-nu")
+                .position(BannerPosition.FEATURED)
+                .sortOrder(1)
+                .isActive(true)
+                .build());
+
+        bannerRepository.save(Banner.builder()
+                .title("ÁO NỮ")
+                .subtitle("Sơ mi & áo kiểu tinh tế, hiện đại")
+                .imageUrl("https://images.unsplash.com/photo-1564257631407-4deb1f99d992?auto=format&fit=crop&w=900&h=1200&q=85")
+                .targetUrl("/danh-muc/ao-nu")
+                .position(BannerPosition.FEATURED)
+                .sortOrder(2)
+                .isActive(true)
+                .build());
+
+        bannerRepository.save(Banner.builder()
+                .title("ÁO NAM")
+                .subtitle("Polo, sơ mi & blazer chuẩn phom lịch lãm")
+                .imageUrl("https://images.unsplash.com/photo-1617137984095-74e4e5e3613f?auto=format&fit=crop&w=900&h=1200&q=85")
+                .targetUrl("/danh-muc/ao-nam")
+                .position(BannerPosition.FEATURED)
+                .sortOrder(3)
+                .isActive(true)
+                .build());
+
+        bannerRepository.save(Banner.builder()
+                .title("SẢN PHẨM SALE")
+                .subtitle("Ưu đãi đặc biệt giảm đến 25%")
+                .imageUrl("https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=900&h=1200&q=85")
+                .targetUrl("/danh-muc/sale")
+                .position(BannerPosition.FEATURED)
+                .sortOrder(4)
+                .isActive(true)
+                .build());
+
+        log.info("Initialized copyright-free cloud banners (2 HERO, 4 FEATURED).");
+    }
+
+    private void seedCloudContactsIfEmpty() {
+        if (contactMessageRepository.count() > 0) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        ContactMessage c1 = ContactMessage.builder()
+                .fullName("Nguyễn Minh Anh")
+                .email("khachhang@gmail.com")
+                .phone("0901234567")
+                .subject("Tư vấn chọn size & sản phẩm")
+                .message("Chào LUXE, mình cao 1m62 nặng 51kg, số đo vòng eo 67cm thì mặc mẫu Đầm Xòe Dáng Dài Ruby Elegance (CL-W001) size S hay size M sẽ vừa đẹp ạ?")
+                .build();
+        c1.reply("Chào Minh Anh, với chiều cao 1m62, cân nặng 51kg và vòng eo 67cm thì bạn chọn size M của mẫu Đầm Xòe Dáng Dài Ruby Elegance (CL-W001) sẽ ôm nhẹ phần eo vừa vặn và thoải mái nhất khi di chuyển nhé!");
+        c1 = contactMessageRepository.save(c1);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(8).withHour(10).withMinute(15),
+                now.minusDays(8).withHour(11).withMinute(5),
+                now.minusDays(8).withHour(11).withMinute(5),
+                c1.getId()
+        );
+
+        ContactMessage c2 = ContactMessage.builder()
+                .fullName("Lê Hoàng Nam")
+                .email("lehoangnam@gmail.com")
+                .phone("0987654321")
+                .subject("Đổi trả & Bảo hành")
+                .message("Mình vừa nhận mẫu Áo Khoác Dạ Nam Overcoat Dáng Dài (CL-M007) màu Nâu Camel rất ưng phom. Shop cho mình hỏi mẫu này giặt hấp ở tiệm hay tự giặt tay ở nhà được không ạ?")
+                .build();
+        c2.reply("Cảm ơn Hoàng Nam đã tin chọn LUXE! Đối với dòng Áo Khoác Dạ Overcoat pha Cashmere (CL-M007), bạn nên giặt khô (Dry Clean) tại tiệm chuyên nghiệp để giữ nguyên bề mặt dạ và phom vai áo bền đẹp lâu dài nhé.");
+        c2 = contactMessageRepository.save(c2);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(5).withHour(14).withMinute(30),
+                now.minusDays(5).withHour(15).withMinute(12),
+                now.minusDays(5).withHour(15).withMinute(12),
+                c2.getId()
+        );
+
+        ContactMessage c3 = ContactMessage.builder()
+                .fullName("Trần Thị Bảo Ngọc")
+                .email("tranthibao@gmail.com")
+                .phone("0912345678")
+                .subject("Hỗ trợ đơn hàng")
+                .message("Shop kiểm tra giúp mình đơn hàng giao về 25 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội dự kiến hôm nào nhận được hàng vậy ạ? Mình cần kịp diện đi họp đầu tuần tới.")
+                .build();
+        c3.reply("Chào Bảo Ngọc, đơn hàng của bạn đã được bàn giao cho đơn vị chuyển phát nhanh và dự kiến giao tới địa chỉ Tràng Tiền, Hà Nội trong vòng 2 - 3 ngày làm việc. Bạn có thể theo dõi trực tiếp tại mục Tra cứu đơn hàng nhé!");
+        c3 = contactMessageRepository.save(c3);
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ?, replied_at = ? WHERE id = ?",
+                now.minusDays(3).withHour(9).withMinute(20),
+                now.minusDays(3).withHour(9).withMinute(55),
+                now.minusDays(3).withHour(9).withMinute(55),
+                c3.getId()
+        );
+
+        ContactMessage c4 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Phạm Thu Hà")
+                .email("phamthuha.work@gmail.com")
+                .phone("0938112233")
+                .subject("Tư vấn chọn size & sản phẩm")
+                .message("Cho mình hỏi mẫu Áo Vest Blazer Công Sở Chiết Eo (CL-W008) màu Đen Navy hiện còn sẵn size S không ạ? Mình cao 1m60 nặng 47kg mặc khoác ngoài sơ mi có bị kích vai không shop?")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusDays(1).withHour(19).withMinute(40),
+                now.minusDays(1).withHour(19).withMinute(40),
+                c4.getId()
+        );
+
+        ContactMessage c5 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Đặng Quốc Khánh")
+                .email("quockhanh.dang@gmail.com")
+                .phone("0974556677")
+                .subject("Đổi trả & Bảo hành")
+                .message("Mình mới nhận Áo Polo Nam Pique Cotton Cổ Bẻ (CL-M001) màu Xanh Ngọc size M chiều qua nhưng mặc hơi ôm phần vai, áo còn nguyên tag chưa giặt. Nhờ CSKH hướng dẫn mình thủ tục đổi sang size L nhé!")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusHours(9),
+                now.minusHours(9),
+                c5.getId()
+        );
+
+        ContactMessage c6 = contactMessageRepository.save(ContactMessage.builder()
+                .fullName("Võ Ngọc Lan")
+                .email("ngoclan.vo@gmail.com")
+                .phone("0919887766")
+                .subject("Hợp tác & Góp ý")
+                .message("Mình rất thích chất vải của mẫu Áo Sơ Mi Trắng Thêu Hoa Tinh Tế (CL-W005) vừa mua tuần trước, mặc đi làm mát và đứng phom. Hy vọng BST tới LUXE ra thêm tông hồng phấn cho dòng sơ mi thêu này ạ!")
+                .build());
+        jdbcTemplate.update(
+                "UPDATE contact_messages SET created_at = ?, updated_at = ? WHERE id = ?",
+                now.minusHours(3),
+                now.minusHours(3),
+                c6.getId()
+        );
+
+        log.info("Initialized 6 cloud sample customer contact messages (3 REPLIED, 3 NEW).");
     }
 }

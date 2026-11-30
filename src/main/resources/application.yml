@@ -81,6 +81,10 @@ spring:
       hibernate:
         default_batch_fetch_size: 50
 
+app:
+  cors:
+    extra-origin-patterns: https://*.thanhtinh.id.vn,https://thanhtinh.id.vn,https://*.vercel.app
+
 ---
 spring:
   config:
