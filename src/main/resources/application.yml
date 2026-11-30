@@ -46,6 +46,7 @@ spring:
 app:
   cookie:
     secure: ${COOKIE_SECURE:false}
+    same-site: ${COOKIE_SAME_SITE:Lax}
   jwt:
     secret: ${JWT_SECRET:LuxeFashionOopUniversityCourseSecretKeyForJwtHs256Authentication2026!}
     expiration-ms: 604800000
@@ -67,6 +68,12 @@ spring:
     driver-class-name: org.postgresql.Driver
     username: ${DB_USER:fashion_user}
     password: ${DB_PASSWORD:fashion_password}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      idle-timeout: 120000
+      max-lifetime: 240000
+      connection-timeout: 20000
   jpa:
     hibernate:
       ddl-auto: update
