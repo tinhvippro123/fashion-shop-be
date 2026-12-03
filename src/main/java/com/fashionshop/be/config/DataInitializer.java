@@ -1923,21 +1923,54 @@ public class DataInitializer implements CommandLineRunner {
             new ColumnLengthSpec("contact_messages", "admin_reply", 1000)
     );
 
+    private record NumericColumnSpec(String table, String column, int precision, int scale) {
+    }
+
+    private static final List<NumericColumnSpec> TARGET_NUMERIC_SPECS = List.of(
+            // products & product_variants
+            new NumericColumnSpec("products", "base_price", 9, 0),
+            new NumericColumnSpec("product_variants", "price", 9, 0),
+            new NumericColumnSpec("product_variants", "cost_price", 9, 0),
+            // vouchers
+            new NumericColumnSpec("vouchers", "discount_value", 9, 0),
+            new NumericColumnSpec("vouchers", "min_order_value", 9, 0),
+            new NumericColumnSpec("vouchers", "max_discount_amount", 9, 0),
+            // order_items & orders
+            new NumericColumnSpec("order_items", "unit_price", 9, 0),
+            new NumericColumnSpec("order_items", "cost_price", 9, 0),
+            new NumericColumnSpec("order_items", "total_price", 11, 0),
+            new NumericColumnSpec("orders", "shipping_fee", 7, 0),
+            new NumericColumnSpec("orders", "subtotal", 12, 0),
+            new NumericColumnSpec("orders", "discount_amount", 12, 0),
+            new NumericColumnSpec("orders", "total_amount", 12, 0),
+            // stock_import_items & stock_imports
+            new NumericColumnSpec("stock_import_items", "unit_cost", 9, 0),
+            new NumericColumnSpec("stock_import_items", "subtotal", 13, 0),
+            new NumericColumnSpec("stock_imports", "total_cost", 14, 0)
+    );
+
     @EventListener(ApplicationReadyEvent.class)
     public void syncColumnLengthsOnStartup() {
         try {
             Map<String, Integer> currentLengths = new HashMap<>();
+            Map<String, String> currentNumerics = new HashMap<>();
             jdbcTemplate.query(
-                    "SELECT LOWER(table_name), LOWER(column_name), LOWER(data_type), character_maximum_length " +
+                    "SELECT LOWER(table_name), LOWER(column_name), LOWER(data_type), " +
+                    "character_maximum_length, numeric_precision, numeric_scale " +
                     "FROM information_schema.columns",
                     rs -> {
                         String key = rs.getString(1) + "." + rs.getString(2);
                         String dataType = rs.getString(3);
                         Number maxLen = (Number) rs.getObject(4);
+                        Number numPrec = (Number) rs.getObject(5);
+                        Number numScale = (Number) rs.getObject(6);
                         int normalized = (maxLen == null || "text".equals(dataType) || "character large object".equals(dataType))
                                 ? -1
                                 : maxLen.intValue();
                         currentLengths.put(key, normalized);
+                        if (numPrec != null && numScale != null) {
+                            currentNumerics.put(key, numPrec.intValue() + "," + numScale.intValue());
+                        }
                     }
             );
 
@@ -1968,8 +2001,33 @@ public class DataInitializer implements CommandLineRunner {
                     log.warn("Notice altering column {}.{}: {}", spec.table(), spec.column(), colEx.getMessage());
                 }
             }
-            if (alteredCount > 0) {
-                log.info("Synchronized {} database VARCHAR column lengths to domain constraints.", alteredCount);
+
+            int alteredNumericCount = 0;
+            for (NumericColumnSpec nSpec : TARGET_NUMERIC_SPECS) {
+                String key = nSpec.table() + "." + nSpec.column();
+                String current = currentNumerics.get(key);
+                String target = nSpec.precision() + "," + nSpec.scale();
+                if (current == null || target.equals(current)) {
+                    continue;
+                }
+                try {
+                    jdbcTemplate.update(
+                            "UPDATE " + nSpec.table() + " SET " + nSpec.column() + " = ROUND(" + nSpec.column() + ", " + nSpec.scale() + ") " +
+                            "WHERE " + nSpec.column() + " IS NOT NULL AND " + nSpec.column() + " <> ROUND(" + nSpec.column() + ", " + nSpec.scale() + ")"
+                    );
+                    jdbcTemplate.execute(
+                            "ALTER TABLE " + nSpec.table() + " ALTER COLUMN " + nSpec.column() +
+                            " SET DATA TYPE NUMERIC(" + nSpec.precision() + "," + nSpec.scale() + ")"
+                    );
+                    alteredNumericCount++;
+                } catch (Exception numEx) {
+                    log.warn("Notice altering numeric column {}.{}: {}", nSpec.table(), nSpec.column(), numEx.getMessage());
+                }
+            }
+
+            if (alteredCount > 0 || alteredNumericCount > 0) {
+                log.info("Synchronized {} VARCHAR and {} NUMERIC columns to Vietnamese domain constraints.",
+                        alteredCount, alteredNumericCount);
             }
         } catch (Exception ex) {
             log.warn("Notice checking column lengths on startup: {}", ex.getMessage());

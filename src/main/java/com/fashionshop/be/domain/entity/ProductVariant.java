@@ -39,10 +39,10 @@ public class ProductVariant extends BaseEntity {
     @Column(nullable = false, unique = true, length = 35)
     private String sku;
 
-    @Column(nullable = false, precision = 14, scale = 2)
+    @Column(nullable = false, precision = 9, scale = 0)
     private BigDecimal price = BigDecimal.ZERO;
 
-    @Column(name = "cost_price", nullable = false, precision = 14, scale = 2)
+    @Column(name = "cost_price", nullable = false, precision = 9, scale = 0)
     private BigDecimal costPrice = BigDecimal.ZERO;
 
     @Column(nullable = false)
@@ -169,7 +169,7 @@ public class ProductVariant extends BaseEntity {
         int newStock = Math.max(this.stock, 0) + quantity;
 
         this.costPrice = currentTotalValue.add(incomingValue)
-                .divide(BigDecimal.valueOf(newStock), 2, RoundingMode.HALF_UP);
+                .divide(BigDecimal.valueOf(newStock), 0, RoundingMode.HALF_UP);
         this.stock = newStock;
     }
 

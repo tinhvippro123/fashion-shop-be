@@ -35,13 +35,13 @@ public class Voucher extends BaseEntity {
     @Column(name = "discount_type", nullable = false, length = 15)
     private DiscountType discountType;
 
-    @Column(name = "discount_value", nullable = false, precision = 14, scale = 2)
+    @Column(name = "discount_value", nullable = false, precision = 9, scale = 0)
     private BigDecimal discountValue;
 
-    @Column(name = "min_order_value", nullable = false, precision = 14, scale = 2)
+    @Column(name = "min_order_value", nullable = false, precision = 9, scale = 0)
     private BigDecimal minOrderValue = BigDecimal.ZERO;
 
-    @Column(name = "max_discount_amount", precision = 14, scale = 2)
+    @Column(name = "max_discount_amount", precision = 9, scale = 0)
     private BigDecimal maxDiscountAmount;
 
     @Column(name = "start_date", nullable = false)

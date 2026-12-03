@@ -35,7 +35,7 @@ public class StockImport extends BaseEntity {
     @Column(length = 300)
     private String note;
 
-    @Column(name = "total_cost", nullable = false, precision = 15, scale = 2)
+    @Column(name = "total_cost", nullable = false, precision = 14, scale = 0)
     private BigDecimal totalCost = BigDecimal.ZERO;
 
     @Column(name = "created_by_email", nullable = false, length = 100)

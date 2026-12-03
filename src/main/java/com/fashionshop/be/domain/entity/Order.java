@@ -66,16 +66,16 @@ public class Order extends BaseEntity {
     @Column(name = "payment_status", nullable = false, length = 10)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
-    @Column(nullable = false, precision = 14, scale = 2)
+    @Column(nullable = false, precision = 12, scale = 0)
     private BigDecimal subtotal = BigDecimal.ZERO;
 
-    @Column(name = "discount_amount", nullable = false, precision = 14, scale = 2)
+    @Column(name = "discount_amount", nullable = false, precision = 12, scale = 0)
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
-    @Column(name = "shipping_fee", nullable = false, precision = 14, scale = 2)
+    @Column(name = "shipping_fee", nullable = false, precision = 7, scale = 0)
     private BigDecimal shippingFee = BigDecimal.ZERO;
 
-    @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
+    @Column(name = "total_amount", nullable = false, precision = 12, scale = 0)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
     @Column(name = "voucher_code", length = 20)

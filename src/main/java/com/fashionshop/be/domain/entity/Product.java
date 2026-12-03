@@ -47,7 +47,7 @@ public class Product extends BaseEntity {
     @Column(length = 30)
     private String brand = "LUXE";
 
-    @Column(name = "base_price", nullable = false, precision = 14, scale = 2)
+    @Column(name = "base_price", nullable = false, precision = 9, scale = 0)
     private BigDecimal basePrice;
 
     @Column(name = "discount_percent", nullable = false)

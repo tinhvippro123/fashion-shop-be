@@ -53,13 +53,13 @@ public class OrderItem extends BaseEntity {
     @Column(nullable = false)
     private int quantity;
 
-    @Column(name = "unit_price", nullable = false, precision = 14, scale = 2)
+    @Column(name = "unit_price", nullable = false, precision = 9, scale = 0)
     private BigDecimal unitPrice;
 
-    @Column(name = "cost_price", nullable = false, precision = 14, scale = 2)
+    @Column(name = "cost_price", nullable = false, precision = 9, scale = 0)
     private BigDecimal costPrice = BigDecimal.ZERO;
 
-    @Column(name = "total_price", nullable = false, precision = 14, scale = 2)
+    @Column(name = "total_price", nullable = false, precision = 11, scale = 0)
     private BigDecimal totalPrice;
 
     @Builder

@@ -32,10 +32,10 @@ public class StockImportItem extends BaseEntity {
     @Column(nullable = false)
     private int quantity;
 
-    @Column(name = "unit_cost", nullable = false, precision = 14, scale = 2)
+    @Column(name = "unit_cost", nullable = false, precision = 9, scale = 0)
     private BigDecimal unitCost;
 
-    @Column(nullable = false, precision = 15, scale = 2)
+    @Column(nullable = false, precision = 13, scale = 0)
     private BigDecimal subtotal;
 
     @Builder
