@@ -86,13 +86,13 @@ public class AuthDtos {
         @Pattern(regexp = "^\\S+$", message = "Mật khẩu không được chứa khoảng trắng")
         private String password;
 
-        @Size(max = 60, message = "Tỉnh/Thành phố không vượt quá 60 ký tự")
+        @Size(max = 30, message = "Tỉnh/Thành phố không vượt quá 30 ký tự")
         private String province;
-        @Size(max = 60, message = "Quận/Huyện không vượt quá 60 ký tự")
+        @Size(max = 40, message = "Quận/Huyện không vượt quá 40 ký tự")
         private String district;
-        @Size(max = 60, message = "Phường/Xã không vượt quá 60 ký tự")
+        @Size(max = 40, message = "Phường/Xã không vượt quá 40 ký tự")
         private String ward;
-        @Size(max = 150, message = "Địa chỉ cụ thể không vượt quá 150 ký tự")
+        @Size(max = 120, message = "Địa chỉ cụ thể không vượt quá 120 ký tự")
         private String streetAddress;
     }
 
@@ -145,7 +145,7 @@ public class AuthDtos {
         private String gender;
         @Past(message = "Ngày sinh phải là ngày trong quá khứ")
         private LocalDate dateOfBirth;
-        @Size(max = 500, message = "Đường dẫn ảnh đại diện không vượt quá 500 ký tự")
+        @Size(max = 255, message = "Đường dẫn ảnh đại diện không vượt quá 255 ký tự")
         @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh đại diện không hợp lệ")
         private String avatarUrl;
     }
@@ -195,16 +195,16 @@ public class AuthDtos {
         private String phone;
 
         @NotBlank(message = "Vui lòng chọn Tỉnh/Thành phố")
-        @Size(max = 60, message = "Tỉnh/Thành phố không vượt quá 60 ký tự")
+        @Size(max = 30, message = "Tỉnh/Thành phố không vượt quá 30 ký tự")
         private String province;
         @NotBlank(message = "Vui lòng chọn Quận/Huyện")
-        @Size(max = 60, message = "Quận/Huyện không vượt quá 60 ký tự")
+        @Size(max = 40, message = "Quận/Huyện không vượt quá 40 ký tự")
         private String district;
         @NotBlank(message = "Vui lòng chọn Phường/Xã")
-        @Size(max = 60, message = "Phường/Xã không vượt quá 60 ký tự")
+        @Size(max = 40, message = "Phường/Xã không vượt quá 40 ký tự")
         private String ward;
         @NotBlank(message = "Vui lòng nhập địa chỉ cụ thể (số nhà, tên đường)")
-        @Size(min = 3, max = 150, message = "Địa chỉ cụ thể phải từ 3 đến 150 ký tự")
+        @Size(min = 3, max = 120, message = "Địa chỉ cụ thể phải từ 3 đến 120 ký tự")
         private String streetAddress;
         @Size(max = 250, message = "Địa chỉ không vượt quá 250 ký tự")
         private String fullAddress;

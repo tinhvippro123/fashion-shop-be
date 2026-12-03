@@ -28,7 +28,7 @@ public class Size extends BaseEntity {
             "XXL", 6
     );
 
-    @Column(nullable = false, unique = true, length = 30)
+    @Column(nullable = false, unique = true, length = 10)
     private String name;
 
     @Column(name = "sort_order", nullable = false)

@@ -25,14 +25,14 @@ import java.util.Locale;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Voucher extends BaseEntity {
 
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, unique = true, length = 20)
     private String code;
 
-    @Column(nullable = false, length = 180)
+    @Column(nullable = false, length = 80)
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "discount_type", nullable = false, length = 30)
+    @Column(name = "discount_type", nullable = false, length = 15)
     private DiscountType discountType;
 
     @Column(name = "discount_value", nullable = false, precision = 14, scale = 2)
@@ -57,7 +57,7 @@ public class Voucher extends BaseEntity {
     private int usedCount = 0;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 15)
     private VoucherStatus status = VoucherStatus.ACTIVE;
 
     @Builder

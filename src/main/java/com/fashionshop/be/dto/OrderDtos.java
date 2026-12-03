@@ -291,7 +291,7 @@ public class OrderDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class DirectPayRequest {
-        @Size(max = 30, message = "Mã đơn hàng không vượt quá 30 ký tự")
+        @Size(max = 25, message = "Mã đơn hàng không vượt quá 25 ký tự")
         @Pattern(regexp = "^$|^[A-Za-z0-9-]+$", message = "Mã đơn hàng không hợp lệ")
         private String orderCode;
 

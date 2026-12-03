@@ -26,19 +26,19 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StockImport extends BaseEntity {
 
-    @Column(name = "import_code", nullable = false, unique = true, length = 60)
+    @Column(name = "import_code", nullable = false, unique = true, length = 20)
     private String importCode;
 
-    @Column(name = "supplier_name", nullable = false, length = 180)
+    @Column(name = "supplier_name", nullable = false, length = 100)
     private String supplierName;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 300)
     private String note;
 
     @Column(name = "total_cost", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalCost = BigDecimal.ZERO;
 
-    @Column(name = "created_by_email", nullable = false, length = 180)
+    @Column(name = "created_by_email", nullable = false, length = 100)
     private String createdByEmail;
 
     @Getter(AccessLevel.NONE)

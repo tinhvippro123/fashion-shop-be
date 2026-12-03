@@ -30,10 +30,10 @@ public class Review extends BaseEntity {
     @Column(nullable = false)
     private int rating;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 500)
     private String comment;
 
-    @Column(name = "admin_reply", columnDefinition = "TEXT")
+    @Column(name = "admin_reply", length = 500)
     private String adminReply;
 
     @Column(name = "is_visible", nullable = false)

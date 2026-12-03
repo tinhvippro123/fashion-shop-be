@@ -40,18 +40,18 @@ public class BannerDtos {
     @AllArgsConstructor
     public static class CreateBannerRequest {
         @NotBlank(message = "Tiêu đề banner không được để trống")
-        @Size(min = 2, max = 100, message = "Tiêu đề banner phải từ 2 đến 100 ký tự")
+        @Size(min = 2, max = 60, message = "Tiêu đề banner phải từ 2 đến 60 ký tự")
         private String title;
 
         @Size(max = 150, message = "Phụ đề banner không vượt quá 150 ký tự")
         private String subtitle;
 
         @NotBlank(message = "Đường dẫn ảnh không được để trống")
-        @Size(max = 500, message = "Đường dẫn ảnh không vượt quá 500 ký tự")
+        @Size(max = 255, message = "Đường dẫn ảnh không vượt quá 255 ký tự")
         @Pattern(regexp = "^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh phải bắt đầu bằng / hoặc http(s)://")
         private String imageUrl;
 
-        @Size(max = 300, message = "Đường dẫn đích không vượt quá 300 ký tự")
+        @Size(max = 150, message = "Đường dẫn đích không vượt quá 150 ký tự")
         @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn đích phải bắt đầu bằng / hoặc http(s)://")
         private String targetUrl;
 
@@ -69,14 +69,14 @@ public class BannerDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class UpdateBannerRequest {
-        @Size(min = 2, max = 100, message = "Tiêu đề banner phải từ 2 đến 100 ký tự")
+        @Size(min = 2, max = 60, message = "Tiêu đề banner phải từ 2 đến 60 ký tự")
         private String title;
         @Size(max = 150, message = "Phụ đề banner không vượt quá 150 ký tự")
         private String subtitle;
-        @Size(max = 500, message = "Đường dẫn ảnh không vượt quá 500 ký tự")
+        @Size(max = 255, message = "Đường dẫn ảnh không vượt quá 255 ký tự")
         @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn ảnh phải bắt đầu bằng / hoặc http(s)://")
         private String imageUrl;
-        @Size(max = 300, message = "Đường dẫn đích không vượt quá 300 ký tự")
+        @Size(max = 150, message = "Đường dẫn đích không vượt quá 150 ký tự")
         @Pattern(regexp = "^$|^(/(?!/)[^\\s]*|https?://[^\\s]+)$", message = "Đường dẫn đích phải bắt đầu bằng / hoặc http(s)://")
         private String targetUrl;
         private BannerPosition position;

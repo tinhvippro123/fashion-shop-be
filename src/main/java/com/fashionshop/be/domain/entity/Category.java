@@ -40,13 +40,13 @@ public class Category extends BaseEntity {
     @OneToMany(mappedBy = "parent", cascade = CascadeType.ALL)
     private List<Category> children = new ArrayList<>();
 
-    @Column(nullable = false, length = 120)
+    @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(nullable = false, unique = true, length = 150)
+    @Column(nullable = false, unique = true, length = 60)
     private String slug;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 200)
     private String description;
 
     @Column(name = "is_active", nullable = false)

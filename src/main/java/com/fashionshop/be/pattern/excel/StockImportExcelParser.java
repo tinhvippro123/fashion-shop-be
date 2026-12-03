@@ -66,7 +66,7 @@ public class StockImportExcelParser {
                             "Dòng " + excelRowNum + ": Mã SKU không được để trống");
                 }
                 String normalizedSku = rawSku.toUpperCase(Locale.ROOT);
-                if (normalizedSku.length() > 40 || !normalizedSku.matches("^[A-Z0-9_-]+$")) {
+                if (normalizedSku.length() > 35 || !normalizedSku.matches("^[A-Z0-9_-]+$")) {
                     throw new BusinessException(ErrorCode.EXCEL_IMPORT_INVALID,
                             "Dòng " + excelRowNum + ": Mã SKU '" + rawSku + "' không đúng định dạng (chỉ gồm chữ không dấu, số, '-' hoặc '_')");
                 }

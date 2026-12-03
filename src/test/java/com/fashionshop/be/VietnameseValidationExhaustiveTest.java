@@ -148,8 +148,8 @@ class VietnameseValidationExhaustiveTest {
         m.put("otpCode", validOtpForDob);
         m.put("dateOfBirth", LocalDate.now().minusYears(8).toString());
         expectBadRequestField(post("/api/auth/register"), m, null);
-        // Street address > 150 chars
-        m = new HashMap<>(baseReg); m.put("streetAddress", "Đ".repeat(151));
+        // Street address > 120 chars
+        m = new HashMap<>(baseReg); m.put("streetAddress", "Đ".repeat(121));
         expectBadRequestField(post("/api/auth/register"), m, "streetAddress");
 
         // 3. ForgotPasswordSendOtpRequest & ForgotPasswordResetRequest

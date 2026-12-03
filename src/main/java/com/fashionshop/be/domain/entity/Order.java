@@ -39,31 +39,31 @@ public class Order extends BaseEntity {
     private static final SecureRandom ORDER_CODE_RANDOM = new SecureRandom();
     private static final String ORDER_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-    @Column(name = "order_code", nullable = false, unique = true, length = 50)
+    @Column(name = "order_code", nullable = false, unique = true, length = 25)
     private String orderCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
 
-    @Column(name = "recipient_name", nullable = false, length = 150)
+    @Column(name = "recipient_name", nullable = false, length = 50)
     private String recipientName;
 
-    @Column(name = "recipient_phone", nullable = false, length = 25)
+    @Column(name = "recipient_phone", nullable = false, length = 10)
     private String recipientPhone;
 
-    @Column(name = "recipient_email", length = 180)
+    @Column(name = "recipient_email", length = 100)
     private String recipientEmail;
 
-    @Column(name = "shipping_address", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "shipping_address", nullable = false, length = 250)
     private String shippingAddress;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", nullable = false, length = 30)
+    @Column(name = "payment_method", nullable = false, length = 15)
     private PaymentMethod paymentMethod = PaymentMethod.COD;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "payment_status", nullable = false, length = 30)
+    @Column(name = "payment_status", nullable = false, length = 10)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
     @Column(nullable = false, precision = 14, scale = 2)
@@ -78,17 +78,17 @@ public class Order extends BaseEntity {
     @Column(name = "total_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal totalAmount = BigDecimal.ZERO;
 
-    @Column(name = "voucher_code", length = 50)
+    @Column(name = "voucher_code", length = 20)
     private String voucherCode;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 15)
     private OrderStatus status = OrderStatus.PENDING;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 300)
     private String note;
 
-    @Column(name = "cancel_reason", columnDefinition = "TEXT")
+    @Column(name = "cancel_reason", length = 300)
     private String cancelReason;
 
     @Column(name = "confirmed_at")

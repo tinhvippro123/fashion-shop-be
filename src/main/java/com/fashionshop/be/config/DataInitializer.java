@@ -46,6 +46,8 @@ import com.fashionshop.be.repository.WishlistRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -1826,5 +1828,151 @@ public class DataInitializer implements CommandLineRunner {
         );
 
         log.info("Initialized 6 cloud sample customer contact messages (3 REPLIED, 3 NEW).");
+    }
+
+    private record ColumnLengthSpec(String table, String column, int length) {
+    }
+
+    private static final List<ColumnLengthSpec> TARGET_VARCHAR_SPECS = List.of(
+            // 1. users
+            new ColumnLengthSpec("users", "email", 100),
+            new ColumnLengthSpec("users", "password", 60),
+            new ColumnLengthSpec("users", "full_name", 50),
+            new ColumnLengthSpec("users", "phone", 10),
+            new ColumnLengthSpec("users", "gender", 10),
+            new ColumnLengthSpec("users", "avatar_url", 255),
+            new ColumnLengthSpec("users", "role", 10),
+            new ColumnLengthSpec("users", "status", 10),
+            // 2. user_addresses
+            new ColumnLengthSpec("user_addresses", "recipient_name", 50),
+            new ColumnLengthSpec("user_addresses", "phone", 10),
+            new ColumnLengthSpec("user_addresses", "province", 30),
+            new ColumnLengthSpec("user_addresses", "district", 40),
+            new ColumnLengthSpec("user_addresses", "ward", 40),
+            new ColumnLengthSpec("user_addresses", "street_address", 120),
+            new ColumnLengthSpec("user_addresses", "full_address", 250),
+            // 3. notifications
+            new ColumnLengthSpec("notifications", "title", 80),
+            new ColumnLengthSpec("notifications", "message", 255),
+            new ColumnLengthSpec("notifications", "type", 20),
+            new ColumnLengthSpec("notifications", "order_code", 25),
+            // 4. categories
+            new ColumnLengthSpec("categories", "name", 50),
+            new ColumnLengthSpec("categories", "slug", 60),
+            new ColumnLengthSpec("categories", "description", 200),
+            // 5. colors
+            new ColumnLengthSpec("colors", "name", 30),
+            new ColumnLengthSpec("colors", "hex_code", 7),
+            // 6. sizes
+            new ColumnLengthSpec("sizes", "name", 10),
+            // 7. products
+            new ColumnLengthSpec("products", "name", 80),
+            new ColumnLengthSpec("products", "slug", 90),
+            new ColumnLengthSpec("products", "sku_prefix", 20),
+            new ColumnLengthSpec("products", "brand", 30),
+            new ColumnLengthSpec("products", "material", 100),
+            // 9. product_images
+            new ColumnLengthSpec("product_images", "image_url", 255),
+            // 10. product_variants
+            new ColumnLengthSpec("product_variants", "sku", 35),
+            // 11. stock_imports
+            new ColumnLengthSpec("stock_imports", "import_code", 20),
+            new ColumnLengthSpec("stock_imports", "supplier_name", 100),
+            new ColumnLengthSpec("stock_imports", "note", 300),
+            new ColumnLengthSpec("stock_imports", "created_by_email", 100),
+            // 15. orders
+            new ColumnLengthSpec("orders", "order_code", 25),
+            new ColumnLengthSpec("orders", "recipient_name", 50),
+            new ColumnLengthSpec("orders", "recipient_phone", 10),
+            new ColumnLengthSpec("orders", "recipient_email", 100),
+            new ColumnLengthSpec("orders", "shipping_address", 250),
+            new ColumnLengthSpec("orders", "payment_method", 15),
+            new ColumnLengthSpec("orders", "payment_status", 10),
+            new ColumnLengthSpec("orders", "voucher_code", 20),
+            new ColumnLengthSpec("orders", "status", 15),
+            new ColumnLengthSpec("orders", "note", 300),
+            new ColumnLengthSpec("orders", "cancel_reason", 300),
+            // 16. order_items
+            new ColumnLengthSpec("order_items", "product_slug", 115),
+            new ColumnLengthSpec("order_items", "product_name", 80),
+            new ColumnLengthSpec("order_items", "color_name", 30),
+            new ColumnLengthSpec("order_items", "size_name", 10),
+            new ColumnLengthSpec("order_items", "sku", 35),
+            new ColumnLengthSpec("order_items", "image_url", 255),
+            // 17. vouchers
+            new ColumnLengthSpec("vouchers", "code", 20),
+            new ColumnLengthSpec("vouchers", "name", 80),
+            new ColumnLengthSpec("vouchers", "discount_type", 15),
+            new ColumnLengthSpec("vouchers", "status", 15),
+            // 18. reviews
+            new ColumnLengthSpec("reviews", "comment", 500),
+            new ColumnLengthSpec("reviews", "admin_reply", 500),
+            // 20. banners
+            new ColumnLengthSpec("banners", "title", 60),
+            new ColumnLengthSpec("banners", "subtitle", 150),
+            new ColumnLengthSpec("banners", "image_url", 255),
+            new ColumnLengthSpec("banners", "target_url", 150),
+            new ColumnLengthSpec("banners", "position", 10),
+            // 21. contact_messages
+            new ColumnLengthSpec("contact_messages", "full_name", 50),
+            new ColumnLengthSpec("contact_messages", "email", 100),
+            new ColumnLengthSpec("contact_messages", "phone", 10),
+            new ColumnLengthSpec("contact_messages", "subject", 100),
+            new ColumnLengthSpec("contact_messages", "message", 1000),
+            new ColumnLengthSpec("contact_messages", "status", 10),
+            new ColumnLengthSpec("contact_messages", "admin_reply", 1000)
+    );
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void syncColumnLengthsOnStartup() {
+        try {
+            Map<String, Integer> currentLengths = new HashMap<>();
+            jdbcTemplate.query(
+                    "SELECT LOWER(table_name), LOWER(column_name), LOWER(data_type), character_maximum_length " +
+                    "FROM information_schema.columns",
+                    rs -> {
+                        String key = rs.getString(1) + "." + rs.getString(2);
+                        String dataType = rs.getString(3);
+                        Number maxLen = (Number) rs.getObject(4);
+                        int normalized = (maxLen == null || "text".equals(dataType) || "character large object".equals(dataType))
+                                ? -1
+                                : maxLen.intValue();
+                        currentLengths.put(key, normalized);
+                    }
+            );
+
+            int alteredCount = 0;
+            for (ColumnLengthSpec spec : TARGET_VARCHAR_SPECS) {
+                String key = spec.table() + "." + spec.column();
+                Integer current = currentLengths.get(key);
+                if (current == null || current == spec.length()) {
+                    continue;
+                }
+                try {
+                    Integer maxExisting = jdbcTemplate.queryForObject(
+                            "SELECT COALESCE(MAX(CHAR_LENGTH(" + spec.column() + ")), 0) FROM " + spec.table(),
+                            Integer.class
+                    );
+                    if (maxExisting != null && maxExisting > spec.length()) {
+                        jdbcTemplate.update(
+                                "UPDATE " + spec.table() + " SET " + spec.column() + " = SUBSTRING(" + spec.column() + ", 1, ?) " +
+                                "WHERE CHAR_LENGTH(" + spec.column() + ") > ?",
+                                spec.length(), spec.length()
+                        );
+                    }
+                    jdbcTemplate.execute(
+                            "ALTER TABLE " + spec.table() + " ALTER COLUMN " + spec.column() + " SET DATA TYPE VARCHAR(" + spec.length() + ")"
+                    );
+                    alteredCount++;
+                } catch (Exception colEx) {
+                    log.warn("Notice altering column {}.{}: {}", spec.table(), spec.column(), colEx.getMessage());
+                }
+            }
+            if (alteredCount > 0) {
+                log.info("Synchronized {} database VARCHAR column lengths to domain constraints.", alteredCount);
+            }
+        } catch (Exception ex) {
+            log.warn("Notice checking column lengths on startup: {}", ex.getMessage());
+        }
     }
 }

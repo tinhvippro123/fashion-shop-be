@@ -35,16 +35,16 @@ public class Product extends BaseEntity {
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, length = 80)
     private String name;
 
-    @Column(nullable = false, unique = true, length = 280)
+    @Column(nullable = false, unique = true, length = 90)
     private String slug;
 
-    @Column(name = "sku_prefix", length = 80)
+    @Column(name = "sku_prefix", length = 20)
     private String skuPrefix;
 
-    @Column(length = 100)
+    @Column(length = 30)
     private String brand = "LUXE";
 
     @Column(name = "base_price", nullable = false, precision = 14, scale = 2)
@@ -56,7 +56,7 @@ public class Product extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(length = 255)
+    @Column(length = 100)
     private String material;
 
     @Column(name = "care_instructions", columnDefinition = "TEXT")

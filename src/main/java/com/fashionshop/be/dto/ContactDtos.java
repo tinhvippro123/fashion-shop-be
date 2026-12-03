@@ -45,7 +45,7 @@ public class ContactDtos {
     @AllArgsConstructor
     public static class ReplyContactRequest {
         @NotBlank(message = "Vui lòng nhập nội dung phản hồi")
-        @Size(min = 2, max = 1500, message = "Nội dung phản hồi phải từ 2 đến 1500 ký tự")
+        @Size(min = 2, max = 1000, message = "Nội dung phản hồi phải từ 2 đến 1000 ký tự")
         private String reply;
     }
 

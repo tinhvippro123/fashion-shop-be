@@ -25,16 +25,16 @@ public class Notification extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 80)
     private String title;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 255)
     private String message;
 
-    @Column(length = 50)
+    @Column(length = 20)
     private String type;
 
-    @Column(name = "order_code", length = 50)
+    @Column(name = "order_code", length = 25)
     private String orderCode;
 
     @Column(name = "is_read", nullable = false)

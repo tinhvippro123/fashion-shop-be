@@ -32,34 +32,34 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
-    @Column(nullable = false, unique = true, length = 180)
+    @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(name = "password", nullable = false)
+    @Column(name = "password", nullable = false, length = 60)
     private String password;
 
-    @Column(name = "full_name", nullable = false, length = 150)
+    @Column(name = "full_name", nullable = false, length = 50)
     private String fullName;
 
-    @Column(length = 25)
+    @Column(length = 10)
     private String phone;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(length = 10)
     private Gender gender = Gender.FEMALE;
 
     @Column(name = "date_of_birth")
     private LocalDate dateOfBirth;
 
-    @Column(name = "avatar_url", length = 500)
+    @Column(name = "avatar_url", length = 255)
     private String avatarUrl;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 10)
     private Role role = Role.CUSTOMER;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 10)
     private UserStatus status = UserStatus.ACTIVE;
 
     @Getter(AccessLevel.NONE)

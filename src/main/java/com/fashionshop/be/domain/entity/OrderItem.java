@@ -32,22 +32,22 @@ public class OrderItem extends BaseEntity {
     @Column(name = "product_id")
     private Long productId;
 
-    @Column(name = "product_slug", length = 280)
+    @Column(name = "product_slug", length = 115)
     private String productSlug;
 
-    @Column(name = "product_name", nullable = false, length = 255)
+    @Column(name = "product_name", nullable = false, length = 80)
     private String productName;
 
-    @Column(name = "color_name", nullable = false, length = 80)
+    @Column(name = "color_name", nullable = false, length = 30)
     private String colorName;
 
-    @Column(name = "size_name", nullable = false, length = 30)
+    @Column(name = "size_name", nullable = false, length = 10)
     private String sizeName;
 
-    @Column(nullable = false, length = 120)
+    @Column(nullable = false, length = 35)
     private String sku;
 
-    @Column(name = "image_url", length = 500)
+    @Column(name = "image_url", length = 255)
     private String imageUrl;
 
     @Column(nullable = false)

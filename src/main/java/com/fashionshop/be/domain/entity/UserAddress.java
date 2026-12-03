@@ -41,25 +41,25 @@ public class UserAddress extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(name = "recipient_name", nullable = false, length = 150)
+    @Column(name = "recipient_name", nullable = false, length = 50)
     private String recipientName;
 
-    @Column(nullable = false, length = 25)
+    @Column(nullable = false, length = 10)
     private String phone;
 
-    @Column(length = 100)
+    @Column(length = 30)
     private String province;
 
-    @Column(length = 100)
+    @Column(length = 40)
     private String district;
 
-    @Column(length = 100)
+    @Column(length = 40)
     private String ward;
 
-    @Column(name = "street_address", length = 255)
+    @Column(name = "street_address", length = 120)
     private String streetAddress;
 
-    @Column(name = "full_address", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "full_address", nullable = false, length = 250)
     private String fullAddress;
 
     @Column(name = "is_default", nullable = false)

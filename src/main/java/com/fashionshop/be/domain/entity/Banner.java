@@ -19,20 +19,20 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Banner extends BaseEntity {
 
-    @Column(nullable = false, length = 200)
+    @Column(nullable = false, length = 60)
     private String title;
 
-    @Column(length = 255)
+    @Column(length = 150)
     private String subtitle;
 
-    @Column(name = "image_url", nullable = false, length = 500)
+    @Column(name = "image_url", nullable = false, length = 255)
     private String imageUrl;
 
-    @Column(name = "target_url", length = 500)
+    @Column(name = "target_url", length = 150)
     private String targetUrl;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(nullable = false, length = 10)
     private BannerPosition position;
 
     @Column(name = "sort_order", nullable = false)

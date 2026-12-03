@@ -36,7 +36,7 @@ public class ProductVariant extends BaseEntity {
     @JoinColumn(name = "size_id", nullable = false)
     private Size size;
 
-    @Column(nullable = false, unique = true, length = 120)
+    @Column(nullable = false, unique = true, length = 35)
     private String sku;
 
     @Column(nullable = false, precision = 14, scale = 2)

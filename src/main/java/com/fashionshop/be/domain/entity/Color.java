@@ -18,10 +18,10 @@ public class Color extends BaseEntity {
 
     private static final String DEFAULT_HEX = "#221f20";
 
-    @Column(nullable = false, unique = true, length = 80)
+    @Column(nullable = false, unique = true, length = 30)
     private String name;
 
-    @Column(name = "hex_code", nullable = false, length = 20)
+    @Column(name = "hex_code", nullable = false, length = 7)
     private String hexCode = DEFAULT_HEX;
 
     @Builder

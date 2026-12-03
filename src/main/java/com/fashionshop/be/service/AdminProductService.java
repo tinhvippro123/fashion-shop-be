@@ -101,6 +101,9 @@ public class AdminProductService {
     public CatalogDtos.ProductResponseDto createAdminProduct(CatalogDtos.AdminProductUpsertRequest request) {
         Category category = categoryService.resolveCategoryByIdOrSlug(request.getCategory());
         String baseSlug = SlugUtils.toSlug(request.getName());
+        if (baseSlug.length() > 84) {
+            baseSlug = baseSlug.substring(0, 84).replaceAll("-+$", "");
+        }
         String slug = productRepository.existsBySlug(baseSlug)
                 ? baseSlug + "-" + (System.currentTimeMillis() % 10000)
                 : baseSlug;
@@ -563,8 +566,8 @@ public class AdminProductService {
         if (clean.isBlank()) {
             clean = "LX-" + (10000 + (System.currentTimeMillis() % 90000));
         }
-        if (clean.length() > 35) {
-            clean = clean.substring(0, 35).replaceAll("-+$", "");
+        if (clean.length() > 32) {
+            clean = clean.substring(0, 32).replaceAll("-+$", "");
         }
         return clean;
     }

@@ -21,26 +21,26 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ContactMessage extends BaseEntity {
 
-    @Column(name = "full_name", nullable = false, length = 150)
+    @Column(name = "full_name", nullable = false, length = 50)
     private String fullName;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 100)
     private String email;
 
-    @Column(length = 30)
+    @Column(length = 10)
     private String phone;
 
-    @Column(nullable = false, length = 200)
+    @Column(nullable = false, length = 100)
     private String subject;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(nullable = false, length = 1000)
     private String message;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 10)
     private ContactStatus status = ContactStatus.NEW;
 
-    @Column(name = "admin_reply", columnDefinition = "TEXT")
+    @Column(name = "admin_reply", length = 1000)
     private String adminReply;
 
     @Column(name = "replied_at")

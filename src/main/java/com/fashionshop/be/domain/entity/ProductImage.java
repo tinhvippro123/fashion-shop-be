@@ -23,7 +23,7 @@ public class ProductImage extends BaseEntity {
     @JoinColumn(name = "product_color_id", nullable = false)
     private ProductColor productColor;
 
-    @Column(name = "image_url", nullable = false, length = 500)
+    @Column(name = "image_url", nullable = false, length = 255)
     private String imageUrl;
 
     @Column(name = "display_order", nullable = false)

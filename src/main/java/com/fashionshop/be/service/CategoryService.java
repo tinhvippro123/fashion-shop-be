@@ -53,6 +53,9 @@ public class CategoryService {
         String slug = (request.getSlug() == null || request.getSlug().isBlank())
                 ? SlugUtils.toSlug(request.getName())
                 : SlugUtils.toSlug(request.getSlug());
+        if (slug.length() > 54) {
+            slug = slug.substring(0, 54).replaceAll("-+$", "");
+        }
         if (categoryRepository.existsBySlug(slug)) {
             slug = slug + "-" + (System.currentTimeMillis() % 10000);
         }
